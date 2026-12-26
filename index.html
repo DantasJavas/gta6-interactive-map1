@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#111318">
 <title>JavasMapGTAVI</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
 <style>
 :root{color-scheme:dark;--bg:#111318;--panel:#1a1e26;--line:#303744;--muted:#aab2c0;--accent:#d9b66f}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f5f7;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
@@ -104,6 +105,9 @@ aside .item small{color:#b9b4c6}
 
 .chapter-label{display:block;margin:10px 0 5px;font-size:12px;font-weight:650;color:#e8b5d2}
 .chapter-select{width:100%;min-height:40px;padding:8px 10px;border-radius:8px;border:1px solid #59415e;background:#171923;color:#f4f5f7;font:inherit;font-size:13px}
+.leaflet-control-layers input[type=radio],.leaflet-control-layers input[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;margin:0 6px 0 0;accent-color:#e66bb0;vertical-align:-3px}
+.leaflet-control-layers label{margin:4px 0;font-weight:500;font-size:13px;cursor:pointer}
+.cluster-icon{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid rgba(255,255,255,.92);background:linear-gradient(135deg,rgba(243,76,155,.92),rgba(67,213,210,.92));color:#fff;font-weight:800;box-shadow:0 2px 9px #000c;text-shadow:0 1px 2px #0009}
 </style>
 </head>
 <body>
@@ -135,10 +139,11 @@ aside .item small{color:#b9b4c6}
 <div class="image-zoom-hint">Toque fora da imagem ou no × para fechar</div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
 <script>
 (async()=>{
 const BASE='https://fbritoferreira.github.io/gta6';
-const map=L.map('map',{crs:L.CRS.Simple,minZoom:0,maxZoom:7,zoomSnap:0.25,zoomDelta:0.5,wheelPxPerZoomLevel:100,preferCanvas:true});
+const map=L.map('map',{crs:L.CRS.Simple,minZoom:0,maxZoom:7,zoomSnap:0.25,zoomDelta:0.5,wheelPxPerZoomLevel:100,preferCanvas:true,maxBounds:[[-1180,-180],[180,1200]],maxBoundsViscosity:0.85});
 L.control.scale({position:'bottomright',metric:true,imperial:false,maxWidth:140}).addTo(map);
 let mapResizeFrame=0;
 function refreshMapSize(){cancelAnimationFrame(mapResizeFrame);mapResizeFrame=requestAnimationFrame(()=>map.invalidateSize({pan:false}));}
@@ -150,7 +155,9 @@ const nightLayer=L.tileLayer(`${BASE}/tiles/night/{z}/{z},{y},{x}.webp`,{tileSiz
 let savedStyle='day';try{savedStyle=localStorage.getItem('gta6-map-style')||'day'}catch(e){}
 const baseLayers={'☀️ Dia':dayLayer,'🌙 Noite':nightLayer};
 (savedStyle==='night'?nightLayer:dayLayer).addTo(map);
-L.control.layers(baseLayers,null,{position:'topright',collapsed:true}).addTo(map);
+const overlayLayers={};
+const vectorLayers=L.control.layers(baseLayers,overlayLayers,{position:'topright',collapsed:true});
+vectorLayers.addTo(map);
 map.on('baselayerchange',e=>{try{localStorage.setItem('gta6-map-style',e.layer===nightLayer?'night':'day')}catch(err){}});
 const bounds=[[-1024,0],[0,1024]];map.fitBounds(bounds);
 const regionLabels=L.layerGroup().addTo(map),localityLabels=L.layerGroup().addTo(map);
@@ -200,11 +207,8 @@ refreshPlaceLabels();
 map.on('zoomend',refreshPlaceLabels);
 }catch(error){console.warn('Não foi possível carregar nomes de regiões/localidades',error)}
 })();
-const overlayLayers={};
-const vectorLayers=L.control.layers(null,overlayLayers,{position:'topright',collapsed:true});
-vectorLayers.addTo(map);
 const vectorStatus=L.control({position:'bottomleft'});
-vectorStatus.onAdd=()=>{const el=L.DomUtil.create('div','leaflet-control-attribution');el.style.cssText='background:#17202acc;color:#f4f5f7;padding:4px 7px;border-radius:4px;font-size:11px';el.textContent='Camadas detalhadas: carregando…';return el};
+vectorStatus.onAdd=()=>{const el=L.DomUtil.create('div','leaflet-control-attribution');el.style.cssText='background:#17202acc;color:#f4f5f7;padding:4px 7px;border-radius:4px;font-size:11px;margin-bottom:20px;max-width:70vw';el.textContent='Camadas detalhadas: carregando…';return el};
 vectorStatus.addTo(map);
 const coordsToLatLng=coords=>L.latLng(-coords[1],coords[0]);
 async function addVectorLayer(path,name,style,filter){
@@ -223,7 +227,8 @@ addVectorLayer('roads.json','Ruas e rodovias',feature=>{const k=feature.properti
 addVectorLayer('rails.json','Ferrovias',()=>({color:'#bd9be8',weight:1.2,opacity:.8,dashArray:'5 4'}))
 ]).then(counts=>{vectorStatus.getContainer().textContent='Detalhes carregados: '+counts[0].toLocaleString('pt-BR')+' áreas · '+counts[1].toLocaleString('pt-BR')+' vias · '+counts[2].toLocaleString('pt-BR')+' ferrovias'});
 
-const markers=L.layerGroup().addTo(map);let points=[];const pointRenderer=L.canvas({padding:0.5});const found=new Set(JSON.parse(localStorage.getItem('gta6-found')||'[]'));
+const markers=(L.markerClusterGroup?L.markerClusterGroup({chunkedLoading:true,maxClusterRadius:55,showCoverageOnHover:false,spiderfyOnMaxZoom:true,iconCreateFunction:c=>{const n=c.getChildCount();const size=n<10?34:n<100?40:n<500?46:52;return L.divIcon({className:'',html:'<div class="cluster-icon" style="width:'+size+'px;height:'+size+'px;font-size:'+(n<100?13:12)+'px">'+n.toLocaleString('pt-BR')+'</div>',iconSize:[size,size],iconAnchor:[size/2,size/2]})}}):L.layerGroup()).addTo(map);
+const markerById=new Map();let points=[];const pointRenderer=L.canvas({padding:0.5});const found=new Set(JSON.parse(localStorage.getItem('gta6-found')||'[]'));
 const cats={armas:'Armas e equipamentos',veiculos:'Veículos raros/de luxo',dinheiro:'Dinheiro e tesouros',segredos:'Segredos e locais especiais',missoes:'Missões e atividades'};
 const statuses={confirmado:'Confirmado',relatado:'Relatado','em-investigacao':'Em investigação'};
 const chapterAvailability=(()=>{try{return JSON.parse(localStorage.getItem('gta6-chapters')||'{}')}catch(e){return {}}})();
@@ -245,27 +250,31 @@ function categoryTitle(p){return p.type||p.kind||'Ponto de interesse'}
 function render(){
 const q=document.getElementById('search').value.toLocaleLowerCase('pt-BR'),cat=document.getElementById('category').value,ev=document.getElementById('evidence').value,region=document.getElementById('regionFilter').value,chapter=document.getElementById('chapterFilter').value;
 const nearby=document.getElementById('nearbyOnly').checked,radius=Number(document.getElementById('nearbyRadius').value),center=map.getCenter();
-const filtered=points.filter(p=>(!!cat&&p.category===cat)&&(!ev||p.status===ev)&&(!region||(p.region||String(p.area||'').split(',').pop().trim())===region)&&(!chapter||(chapterAvailability[p.id]||'nao-verificado')===chapter)&&(!q||(p.name+' '+p.description).toLocaleLowerCase('pt-BR').includes(q))&&(!nearby||Math.hypot(p.coordinates[0]-center.lat,p.coordinates[1]-center.lng)<=radius));
-markers.clearLayers();
+const filtered=points.filter(p=>(cat?p.category===cat:!!q)&&(!ev||p.status===ev)&&(!region||(p.region||String(p.area||'').split(',').pop().trim())===region)&&(!chapter||(chapterAvailability[p.id]||'nao-verificado')===chapter)&&(!q||(p.name+' '+p.description).toLocaleLowerCase('pt-BR').includes(q))&&(!nearby||Math.hypot(p.coordinates[0]-center.lat,p.coordinates[1]-center.lng)<=radius));
+markers.clearLayers();markerById.clear();
 filtered.forEach(p=>{
 if(Array.isArray(p.coordinates)&&p.coordinates.length===2){
 const iconUrl=itemPinUrl(p),shot=itemScreenshot(p);
 const isWeapon=p.category==='armas',rarity=weaponRarity[p.id]||'common';
 const icon=L.divIcon({className:'',html:'<div class="'+(isWeapon?'pin-icon-weapon '+(rarity==='legendary'?'legendary':'common'):'pin-icon pin-icon-game')+'"><img src="'+iconUrl+'" alt="'+esc(categoryTitle(p))+'" loading="lazy"></div>',iconSize:isWeapon?[40,40]:[36,40],iconAnchor:isWeapon?[20,20]:[18,36],popupAnchor:[0,isWeapon?-20:-34]});
-L.marker(p.coordinates,{icon}).bindPopup('<div class="popup-item">'+(shot?'<img class="popup-item-image" src="'+esc(shot)+'" alt="Imagem de '+esc(p.name)+'" loading="lazy" onerror="this.style.display=\'none\'">':'<img class="popup-item-image" src="'+iconUrl+'" alt="'+esc(categoryTitle(p))+'" loading="lazy">')+'<div class="popup-item-content"><b>'+esc(translateDescription(p.name))+'</b><div>'+esc(translateDescription(p.description))+'</div></div></div><small>'+esc(p.area||'Leonida')+' · '+esc(statuses[p.status]||p.status)+(isWeapon?'<br><small>Raridade: '+(rarity==='legendary'?'Lendária — permanece no inventário':'Comum — pode ser perdida')+'</small>':'')+'</small><br><small>Coordenadas do catálogo: '+p.coordinates[1].toFixed(4)+', '+(-p.coordinates[0]).toFixed(4)+'</small>').addTo(markers);
+const marker=L.marker(p.coordinates,{icon});markerById.set(p.id,marker);marker.bindPopup('<div class="popup-item">'+(shot?'<img class="popup-item-image" src="'+esc(shot)+'" alt="Imagem de '+esc(p.name)+'" loading="lazy" onerror="this.style.display=\'none\'">':'<img class="popup-item-image" src="'+iconUrl+'" alt="'+esc(categoryTitle(p))+'" loading="lazy">')+'<div class="popup-item-content"><b>'+esc(translateDescription(p.name))+'</b><div>'+esc(translateDescription(p.description))+'</div></div></div><small>'+esc(p.area||'Leonida')+' · '+esc(statuses[p.status]||p.status)+(isWeapon?'<br><small>Raridade: '+(rarity==='legendary'?'Lendária — permanece no inventário':'Comum — pode ser perdida')+'</small>':'')+'</small><br><small>Coordenadas do catálogo: '+p.coordinates[1].toFixed(4)+', '+(-p.coordinates[0]).toFixed(4)+'</small>').addTo(markers);
 }
 });
+const progressText=document.getElementById('progressText'),progressBar=document.getElementById('progressBar');
+if(filtered.length){const done=filtered.filter(p=>found.has(p.id)).length;progressText.textContent=done+' de '+filtered.length+' ponto(s) marcados como encontrados neste filtro ('+Math.round(done/filtered.length*100)+'%).';progressBar.style.width=(done/filtered.length*100)+'%'}else{progressText.textContent=cat||q?'Nenhum ponto neste filtro para acompanhar.':'Selecione uma categoria para acompanhar suas descobertas.';progressBar.style.width='0%'}
 const count=document.getElementById('resultCount');
 count.textContent=filtered.length+' ponto(s) encontrado(s)'+(nearby?' perto do centro atual do mapa':'');
 const out=document.getElementById('results'),limit=80,listed=filtered.slice(0,limit);
-out.innerHTML=!cat?'<div class="empty">Selecione uma categoria nos filtros para exibir os pontos no mapa.</div>':listed.length?listed.map(p=>{const shot=itemScreenshot(p),pin=itemPinUrl(p);return '<div class="item"><div class="item-main"><img class="item-thumb" src="'+pin+'" alt="Ícone de '+esc(categoryTitle(p))+'" loading="lazy"><div class="item-copy"><strong>'+esc(p.name)+'</strong><small>'+esc(cats[p.category]||p.category)+' • '+esc(statuses[p.status]||p.status)+(found.has(p.id)?' • ✓ Encontrado':'')+'</small></div></div>'+(shot?'<img class="item-detail-shot" src="'+esc(shot)+'" alt="Imagem do local '+esc(p.name)+'" loading="lazy" onerror="this.style.display=\'none\'">':'')+'<p class="hint">'+esc(translateDescription(p.description))+'</p><small>'+esc(p.area||'Leonida')+'</small><label class="chapter-label" for="chapter-'+esc(p.id)+'">Disponibilidade na história</label><select class="chapter-select" id="chapter-'+esc(p.id)+'" data-chapter-id="'+esc(p.id)+'"><option value="nao-verificado"'+((chapterAvailability[p.id]||'nao-verificado')==='nao-verificado'?' selected':'')+'>Ainda não verificado</option><option value="cap1"'+(chapterAvailability[p.id]==='cap1'?' selected':'')+'>Capítulo 1</option><option value="posteriores"'+(chapterAvailability[p.id]==='posteriores'?' selected':'')+'>Capítulos posteriores</option></select>'+(p.category==='armas'?'<label class="weapon-rarity-label" for="rarity-'+esc(p.id)+'">Classificação da arma</label><select class="weapon-rarity-select" id="rarity-'+esc(p.id)+'" data-rarity-id="'+esc(p.id)+'"><option value="common"'+((weaponRarity[p.id]||'common')==='common'?' selected':'')+'>⚪ Comum — pode ser perdida</option><option value="legendary"'+(weaponRarity[p.id]==='legendary'?' selected':'')+'>🟡 Lendária — permanece no inventário</option></select>':'')+'<div class="item-actions"><button data-view="'+esc(p.id)+'">Ver no mapa</button><button data-id="'+esc(p.id)+'">'+(found.has(p.id)?'Desmarcar encontrado':'Marcar como encontrado')+'</button></div></div>'}).join(''):'<div class="empty">Nenhum ponto encontrado com estes filtros. Tente aumentar o raio, mover o mapa ou limpar algum filtro.</div>';
+out.innerHTML=(!cat&&!q)?'<div class="empty">Selecione uma categoria nos filtros para exibir os pontos no mapa — ou pesquise pelo nome para buscar em todas as categorias.</div>':listed.length?listed.map(p=>{const shot=itemScreenshot(p),pin=itemPinUrl(p);return '<div class="item"><div class="item-main"><img class="item-thumb" src="'+pin+'" alt="Ícone de '+esc(categoryTitle(p))+'" loading="lazy"><div class="item-copy"><strong>'+esc(p.name)+'</strong><small>'+esc(cats[p.category]||p.category)+' • '+esc(statuses[p.status]||p.status)+(found.has(p.id)?' • ✓ Encontrado':'')+'</small></div></div>'+(shot?'<img class="item-detail-shot" src="'+esc(shot)+'" alt="Imagem do local '+esc(p.name)+'" loading="lazy" onerror="this.style.display=\'none\'">':'')+'<p class="hint">'+esc(translateDescription(p.description))+'</p><small>'+esc(p.area||'Leonida')+'</small><label class="chapter-label" for="chapter-'+esc(p.id)+'">Disponibilidade na história</label><select class="chapter-select" id="chapter-'+esc(p.id)+'" data-chapter-id="'+esc(p.id)+'"><option value="nao-verificado"'+((chapterAvailability[p.id]||'nao-verificado')==='nao-verificado'?' selected':'')+'>Ainda não verificado</option><option value="cap1"'+(chapterAvailability[p.id]==='cap1'?' selected':'')+'>Capítulo 1</option><option value="posteriores"'+(chapterAvailability[p.id]==='posteriores'?' selected':'')+'>Capítulos posteriores</option></select>'+(p.category==='armas'?'<label class="weapon-rarity-label" for="rarity-'+esc(p.id)+'">Classificação da arma</label><select class="weapon-rarity-select" id="rarity-'+esc(p.id)+'" data-rarity-id="'+esc(p.id)+'"><option value="common"'+((weaponRarity[p.id]||'common')==='common'?' selected':'')+'>⚪ Comum — pode ser perdida</option><option value="legendary"'+(weaponRarity[p.id]==='legendary'?' selected':'')+'>🟡 Lendária — permanece no inventário</option></select>':'')+'<div class="item-actions"><button data-view="'+esc(p.id)+'">Ver no mapa</button><button data-id="'+esc(p.id)+'">'+(found.has(p.id)?'Desmarcar encontrado':'Marcar como encontrado')+'</button></div></div>'}).join(''):'<div class="empty">Nenhum ponto encontrado com estes filtros. Tente aumentar o raio, mover o mapa ou limpar algum filtro.</div>';
 if(filtered.length>limit)out.innerHTML+='<p class="hint">Mostrando os primeiros '+limit+' de '+filtered.length+' resultados. Refine a pesquisa para encontrar um ponto específico.</p>';
 out.querySelectorAll('select[data-chapter-id]').forEach(el=>el.addEventListener('change',()=>{chapterAvailability[el.dataset.chapterId]=el.value;localStorage.setItem('gta6-chapters',JSON.stringify(chapterAvailability));render()}));
 out.querySelectorAll('select[data-rarity-id]').forEach(el=>el.addEventListener('change',()=>{weaponRarity[el.dataset.rarityId]=el.value;localStorage.setItem('gta6-weapon-rarity',JSON.stringify(weaponRarity));render()}));
 out.querySelectorAll('button[data-id]').forEach(b=>b.addEventListener('click',()=>{found.has(b.dataset.id)?found.delete(b.dataset.id):found.add(b.dataset.id);localStorage.setItem('gta6-found',JSON.stringify([...found]));render()}));
-out.querySelectorAll('button[data-view]').forEach(b=>b.addEventListener('click',()=>{const p=filtered.find(item=>item.id===b.dataset.view);if(!p||!Array.isArray(p.coordinates))return;map.setView(p.coordinates,Math.max(map.getZoom(),5.5),{animate:true});markers.eachLayer(marker=>{if(marker.getPopup()?.getContent()?.includes(esc(p.name)))marker.openPopup()})}));
+out.querySelectorAll('button[data-view]').forEach(b=>b.addEventListener('click',()=>{const p=filtered.find(item=>item.id===b.dataset.view);if(!p||!Array.isArray(p.coordinates))return;document.getElementById('map').scrollIntoView({behavior:'smooth',block:'start'});const marker=markerById.get(p.id);setTimeout(()=>{map.invalidateSize({pan:false});const targetZoom=Math.min(Math.max(map.getZoom(),4.5),5);if(marker&&markers.zoomToShowLayer){map.setView(p.coordinates,targetZoom,{animate:true});setTimeout(()=>markers.zoomToShowLayer(marker,()=>marker.openPopup()),650)}else{map.setView(p.coordinates,targetZoom,{animate:true});if(marker)setTimeout(()=>marker.openPopup(),350)}},450)}));
 
 }
+const filterPanel=document.querySelector('.filter-panel');
+if(filterPanel)filterPanel.addEventListener('toggle',()=>{const hint=filterPanel.querySelector('summary span');if(hint)hint.textContent=filterPanel.open?'Toque para fechar':'Toque para abrir'});
 ['search','category','evidence','regionFilter','chapterFilter','nearbyOnly','nearbyRadius'].forEach(id=>document.getElementById(id).addEventListener(id==='search'?'input':id==='nearbyOnly'?'change':'change',render));
 map.on('moveend',()=>{if(document.getElementById('nearbyOnly').checked)render()});
 try{
