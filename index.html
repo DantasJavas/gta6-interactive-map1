@@ -123,6 +123,28 @@ aside .item small{color:#b9b4c6}
 .map-locality span{font-size:12.5px;color:#14202a;font-weight:800;letter-spacing:.02em;background:rgba(247,243,232,.72);box-shadow:0 1px 4px rgba(10,20,24,.35);text-shadow:0 1px 0 rgba(255,255,255,.65)}
 #map.map-night .map-locality span{color:#f7f3e8;background:rgba(7,18,28,.62);box-shadow:0 1px 5px rgba(0,0,0,.65);text-shadow:0 1px 2px #000}
 .cluster-icon{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid rgba(255,255,255,.92);background:linear-gradient(135deg,rgba(243,76,155,.92),rgba(67,213,210,.92));color:#fff;font-weight:800;box-shadow:0 2px 9px #000c;text-shadow:0 1px 2px #0009}
+
+/* Imagens dos pontos (etapa C): faixa 16:9 na largura útil, sem upscale
+   além do razoável para a fonte de 320x180; espaço reservado sempre,
+   com placeholder discreto quando não há foto ou ela falha. */
+.leaflet-popup-content{margin:12px 14px;line-height:1.4}
+.popup-item{display:block;width:min(80vw,302px);min-width:0;margin-bottom:8px}
+.popup-item-content b{font-size:15px;margin-bottom:5px}
+.shot-wrap{position:relative;display:block;width:100%;max-width:320px;aspect-ratio:16/9;margin:0 auto 10px;overflow:hidden;border:1px solid #59415e;border-radius:10px;background:linear-gradient(135deg,#1d1a2b,#142329)}
+.shot-wrap .shot-img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.item .shot-wrap{margin:9px auto}
+.shot-placeholder{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:12px;text-align:center;color:#c5bdcf;font-size:12px;line-height:1.35}
+.shot-placeholder img{width:44px;height:44px;object-fit:contain;opacity:.92}
+.shot-wrap.shot-empty .shot-img,.shot-wrap.shot-empty .shot-zoom-hint{display:none}
+.shot-wrap.shot-empty .shot-placeholder{display:flex}
+.shot-wrap:not(.shot-empty){cursor:zoom-in}
+.shot-wrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.shot-zoom-hint{position:absolute;right:8px;bottom:8px;padding:5px 9px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;font-weight:650;pointer-events:none}
+.image-zoom{flex-direction:column;gap:10px}
+.image-zoom img{width:min(96vw,640px);max-width:96vw;max-height:calc(100dvh - 150px)}
+.image-zoom-caption{max-width:min(96vw,640px);text-align:center;color:#fff;font-size:15px;font-weight:650;line-height:1.35}
+.image-zoom-hint{position:static}
+.image-zoom-close{width:52px;height:52px;z-index:1;touch-action:manipulation}
 </style>
 </head>
 <body>
@@ -151,6 +173,7 @@ aside .item small{color:#b9b4c6}
 <div id="imageZoom" class="image-zoom" role="dialog" aria-modal="true" aria-label="Imagem ampliada">
 <button type="button" class="image-zoom-close" id="imageZoomClose" aria-label="Fechar imagem ampliada">×</button>
 <img id="imageZoomPhoto" alt="Imagem ampliada">
+<div class="image-zoom-caption" id="imageZoomCaption"></div>
 <div class="image-zoom-hint">Toque fora da imagem ou no × para fechar</div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -337,29 +360,565 @@ const chapterAvailability=(()=>{try{return JSON.parse(localStorage.getItem('gta6
 const weaponRarity=(()=>{try{return JSON.parse(localStorage.getItem('gta6-weapon-rarity')||'{}')}catch(e){return {}}})();
 const chapterLabels={cap1:'Capítulo 1',posteriores:'Capítulos posteriores','nao-verificado':'Ainda não verificado'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ptTerms=[
-[/Weapon pickup/gi,'Arma para coleta'],[/Sniper Rifle/gi,'Rifle de precisão'],[/Assault Rifle/gi,'Rifle de assalto'],[/Shotgun/gi,'Espingarda'],[/Pistol/gi,'Pistola'],[/Revolver/gi,'Revólver'],[/On top of the tower there is an sniper rifle/gi,'No topo da torre há um rifle de precisão'],[/On top of the tower there is a sniper rifle/gi,'No topo da torre há um rifle de precisão'],[/On top of the tower/gi,'No topo da torre'],[/there is an /gi,'há um '],[/there is a /gi,'há um '],[/Weapon/gi,'Arma'],[/pickup/gi,'coleta'],[/Vehicle/gi,'Veículo'],[/Cash/gi,'Dinheiro'],[/Money/gi,'Dinheiro'],[/Treasure/gi,'Tesouro'],[/Safe/gi,'Cofre'],[/Store/gi,'Loja'],[/Collectible/gi,'Item colecionável'],[/Hidden/gi,'Escondido'],[/nearby/gi,'nas proximidades'],[/on the roof/gi,'no telhado'],[/inside the building/gi,'dentro do prédio'],[/Banks and vaults/gi,'Bancos e cofres'],[/Weapon pickups/gi,'Armas para coleta'],[/Standout vehicles/gi,'Veículos especiais'],[/Collectible cards/gi,'Cartas colecionáveis'],[/Hidden packages/gi,'Pacotes escondidos'],[/Treasures/gi,'Tesouros'],[/Safes/gi,'Cofres'],[/Smash 'n' Grabs/gi,'Joalherias e roubos'],[/Stores to stick up/gi,'Lojas para assaltar'],[/Races/gi,'Corridas'],[/Stunts and stunt jumps/gi,'Manobras e saltos'],[/Shooting ranges/gi,'Estandes de tiro'],[/Random events/gi,'Eventos aleatórios'],[/Hunting/gi,'Caça'],[/Fishing spots/gi,'Pontos de pesca'],[/Basketball hoops/gi,'Cestas de basquete'],[/Cocaine flamingos/gi,'Flamingos de cocaína'],[/Underwater discoveries/gi,'Descobertas subaquáticas'],[/Messages in a bottle/gi,'Mensagens em garrafas'],[/Magazines, books and comics/gi,'Revistas, livros e quadrinhos'],[/Gang operations/gi,'Operações de gangues']
+// Camada de tradução pt-BR do JavasMapGTAVI (somente exibição; dados originais intactos).
+// Ordem de aplicação: 1) texto exato completo; 2) templates com captura; 3) frases/termos
+// da maior para a menor, sempre com fronteira de palavra (não corta palavra no meio,
+// ex.: "cash" não atinge "cashier"). Nomes próprios (lugares, veículos, marcas do jogo)
+// não entram no dicionário e ficam como estão. Sem padrão confiável, fica o original.
+const ptExact={
+// títulos e tipos mais repetidos
+"meteorite fragment":"Fragmento de meteorito",
+"meteorite":"Meteorito",
+"towable atm":"Caixa eletrônico rebocável",
+"dumpster lawyer":"Advogado da lixeira",
+"cocaine flamingo":"Flamingo de cocaína",
+"cocaine flamingos":"Flamingos de cocaína",
+"safe":"Cofre",
+"safes":"Cofres",
+"snake in the trunk":"Cobra no porta-malas",
+"baseball bat":"Taco de beisebol",
+"mailbox":"Caixa de correio",
+"hammer":"Martelo",
+"wrench":"Chave inglesa",
+"molotov cocktails":"Coquetéis molotov",
+"sticky bombs":"Bombas adesivas",
+"bear attack":"Ataque de urso",
+"sobriety test":"Teste de sobriedade",
+"cigarette trick":"Truque do cigarro",
+"cigarette tip-off":"Dica do cigarro",
+"skunk ape effigy":"Efígie do Skunk Ape",
+"homeless woman car theft":"Roubo de carro da moradora de rua",
+"hungry man in your car":"Homem faminto no seu carro",
+"robbed naked man":"Homem nu assaltado",
+"van stuck in the mud":"Van atolada na lama",
+"bang for your buck":"Bang For Your Buck",
+"weapon pickup":"Arma para coletar",
+"weapon pickups":"Armas para coletar",
+"unique weapon":"Arma única",
+"hidden package":"Pacote escondido",
+"hidden packages":"Pacotes escondidos",
+"random event":"Evento aleatório",
+"random events":"Eventos aleatórios",
+"standout vehicle":"Veículo especial",
+"standout vehicles":"Veículos especiais",
+"under the bridge":"Sob a ponte",
+"stunt jump":"Salto de manobra",
+"stunts and stunt jumps":"Manobras e saltos",
+"basketball hoop":"Cesta de basquete",
+"basketball hoops":"Cestas de basquete",
+"convenience store":"Loja de conveniência",
+"liquor store":"Loja de bebidas",
+"grocery store":"Mercado",
+"drone race":"Corrida de drone",
+"gang operation":"Operação de gangue",
+"gang operations":"Operações de gangues",
+"knife flight":"Voo rasante invertido",
+"fishing spot":"Ponto de pesca",
+"fishing spots":"Pontos de pesca",
+"underwater discovery":"Descoberta subaquática",
+"underwater discoveries":"Descobertas subaquáticas",
+"shooting range":"Estande de tiro",
+"shooting ranges":"Estandes de tiro",
+"collectible cards":"Cartas colecionáveis",
+"stores to stick up":"Lojas para assaltar",
+"banks and vaults":"Bancos e cofres-fortes",
+"treasures":"Tesouros",
+"races":"Corridas",
+"hunting":"Caça",
+"messages in a bottle":"Mensagens em garrafas",
+"magazines, books and comics":"Revistas, livros e quadrinhos",
+"waink curiosity":"Curiosidade WAiNK",
+"waink landmark":"Marco WAiNK",
+"waink sculpture":"Escultura WAiNK",
+"vehicle request":"Pedido de veículo",
+"magazine":"Revista",
+"comics":"Quadrinhos",
+"arcade":"Fliperama",
+"pool":"Piscina",
+"bank":"Banco",
+"fence":"Receptador",
+"treasure":"Tesouro",
+"parachuting":"Paraquedismo",
+"base jump":"Salto BASE",
+"cash box":"Caixa de dinheiro",
+"pills stash":"Esconderijo de comprimidos",
+"weed stash":"Esconderijo de maconha",
+"purple drank stash":"Esconderijo de Purple Drank",
+"drug stash":"Esconderijo de drogas",
+"freighter wreck":"Destroços do cargueiro",
+"submerged fishing boat":"Barco de pesca submerso",
+// descrições completas mais repetidas
+"no code needed.":"Não precisa de código.",
+"no code needed":"Não precisa de código",
+"in the garage.":"Na garagem.",
+"inside the garage.":"Dentro da garagem.",
+"in the parking lot.":"No estacionamento.",
+"on the roof.":"No telhado.",
+"in front of the house.":"Em frente à casa.",
+"parked in front of the house.":"Estacionado em frente à casa.",
+"inside the house.":"Dentro da casa.",
+"at the top of the tower.":"No topo da torre.",
+"on top of the boat.":"Em cima do barco.",
+"parked here.":"Estacionado aqui.",
+"scan it with waink.":"Escaneie com o WAiNK.",
+"scan it with the waink app (a path tag, not a real manhole cover).":"Escaneie com o app WAiNK (é uma marca de caminho, não uma tampa de bueiro de verdade).",
+"it needs a code that is set in the game: look for it nearby, on a note, a computer or a person.":"Precisa de um código definido no jogo: procure por perto, num bilhete, num computador ou com uma pessoa.",
+"two safes here, in different rooms or on different floors. no code needed.":"Dois cofres aqui, em cômodos ou andares diferentes. Não precisa de código.",
+"two safes here, in different rooms or on different floors. one needs a code that is set in the game: look for it nearby, on a note, a computer or a person. the other needs no code.":"Dois cofres aqui, em cômodos ou andares diferentes. Um precisa de um código definido no jogo: procure por perto, num bilhete, num computador ou com uma pessoa. O outro não precisa de código.",
+"a meteorite fragment lying on the ground.":"Um fragmento de meteorito no chão.",
+"garage offering repairs and resprays to lower recognition. they also buy and register vehicles with standard trackers.":"Oficina que faz reparos e repinturas para reduzir o reconhecimento. Também compra e registra veículos com rastreadores comuns.",
+"an attorney asks for pills. if you give him pills, he gives you legal advice.":"Um advogado pede comprimidos. Se você der os comprimidos, ele te dá conselhos jurídicos.",
+"a snake comes out of the trunk of the car.":"Uma cobra sai do porta-malas do carro.",
+"if you carry a stash bag, a lawyer pops out of the dumpster and asks for some of your loot.":"Se você estiver com uma bolsa de esconderijo, um advogado sai da lixeira e pede parte do seu saque.",
+"a homeless man naps in your car when you come back from the gym.":"Um morador de rua cochila no seu carro quando você volta da academia.",
+"on the magazine rack inside the 24/7.":"Na prateleira de revistas dentro do 24/7.",
+"a drug deal at a parked car goes wrong and a man gets shot. check the car's trunk for cash and drugs.":"Uma negociação de drogas num carro estacionado dá errado e um homem é baleado. Confira o porta-malas do carro: tem dinheiro e drogas.",
+"challenge: land a front flip.":"Desafio: faça um mortal para a frente.",
+"challenge: land the jump using a personal vehicle.":"Desafio: complete o salto usando um veículo pessoal.",
+"unlocked: chapter 1":"Desbloqueado: Capítulo 1",
+"ultimate edition only.":"Somente na Ultimate Edition.",
+"ultimate edition only":"Somente na Ultimate Edition"
+};
+// Templates com captura (números/códigos preservados), aplicados antes das frases.
+const ptPatterns=[
+[/^A meteorite fragment on the bottom, about (\d+) ?m under water\.?/g,"Um fragmento de meteorito no fundo, a cerca de $1 m de profundidade."],
+[/\bIn (?=[A-Z])/g,"Em "],[/\bin (?=[A-Z])/g,"em "],
+[/\bAt (?=[A-Z])/g,"Em "],[/\bat (?=[A-Z])/g,"em "],
+[/\bon (?=[A-Z])/g,"em "],
+[/(^|[-–:]\s*)The (?=[A-Z])/g,"$1"],[/\bfor (?=[A-Z])/g,"para "],
+[/\b(black|white|red|blue|green|yellow|purple|pink|orange|brown|gray|grey) (door|gate|building|house|car|truck|van|wall|roof|container|crate|box|trailer|boat|room|office|garage|fence|bridge|tower|bag|smoke|toolbox)\b/gi,
+(m,c,n)=>{const N={door:['porta','f'],gate:['portão','m'],building:['prédio','m'],house:['casa','f'],car:['carro','m'],truck:['caminhão','m'],van:['van','f'],wall:['parede','f'],roof:['telhado','m'],container:['contêiner','m'],crate:['caixa','f'],box:['caixa','f'],trailer:['trailer','m'],boat:['barco','m'],room:['cômodo','m'],office:['escritório','m'],garage:['garagem','f'],fence:['cerca','f'],bridge:['ponte','f'],tower:['torre','f'],bag:['bolsa','f'],smoke:['fumaça','f'],toolbox:['caixa de ferramentas','f']}[n.toLowerCase()];
+const C={black:['preto','preta'],white:['branco','branca'],red:['vermelho','vermelha'],blue:['azul','azul'],green:['verde','verde'],yellow:['amarelo','amarela'],purple:['roxo','roxa'],pink:['rosa','rosa'],orange:['laranja','laranja'],brown:['marrom','marrom'],gray:['cinza','cinza'],grey:['cinza','cinza']}[c.toLowerCase()];
+const out=N[0]+' '+C[N[1]==='f'?1:0];return /^[A-Z]/.test(m)?out.charAt(0).toUpperCase()+out.slice(1):out;}],
+[/\ba meteorite fragment on the bottom, about (\d+) ?m under water\.?/gi,"um fragmento de meteorito no fundo, a cerca de $1 m de profundidade."],
+[/\bmeteorite fragment on the bottom, about (\d+) ?m under water\.?/gi,"fragmento de meteorito no fundo, a cerca de $1 m de profundidade."],
+[/\babout (\d+) ?m under water\b/gi,"a cerca de $1 m de profundidade"],
+[/\b(\d+) ?m under water\b/gi,"$1 m de profundidade"],
+[/\bcode:\s*(\d[\d ]*)/gi,"Código: $1"],
+[/\bunlocked:\s*chapter (\d+)/gi,"Desbloqueado: Capítulo $1"],
+[/\bchapter (\d+)\b/gi,"Capítulo $1"],
+[/\bsecurity:\s*low\b/gi,"Segurança: baixa"],
+[/\bsecurity:\s*medium\b/gi,"Segurança: média"],
+[/\bsecurity:\s*high\b/gi,"Segurança: alta"],
+[/\btake value:/gi,"Valor do saque:"],
+[/\bkey valuables:/gi,"Itens valiosos:"],
+[/\b(\d+)-star wanted level\b/gi,"nível de procurado de $1 estrelas"],
+[/\b(\d+) packs? of pills\b/gi,"$1 pacotes de comprimidos"],
+[/\b(\d+) pills\b/gi,"$1 comprimidos"],
+[/\bhoop (\d+)\b/gi,"Cesta $1"],
+[/\bsafe:\s*/gi,"Cofre: "],
+[/\bsafe\s*-\s*/gi,"Cofre - "],
+[/\bsafe \(/gi,"Cofre ("],
+[/\bsecond safe\b/gi,"segundo cofre"],
+[/\btwo safes\b/gi,"dois cofres"],
+[/\bchallenge:\s*/gi,"Desafio: "],
+[/\bset:\s*/gi,"Conjunto: "],
+[/\bgang:\s*/gi,"Gangue: "],
+[/\brobbery:\s*teller\b/gi,"Roubo: caixa do banco"],
+[/:\s*very low\b/gi,": muito baixo"],[/:\s*low\b/gi,": baixo"],
+[/:\s*medium\b/gi,": médio"],[/:\s*high\b/gi,": alto"]
 ];
-function translateDescription(value){let out=String(value??'');ptTerms.forEach(([re,pt])=>out=out.replace(re,pt));return out;}
-const gameIconBase='https://fbritoferreira.github.io/gta6/';
+// Frases e termos recorrentes. A ordenação final é por tamanho (maior primeiro),
+// então "hidden packages" ganha de "hidden" e "liquor store" ganha de "store".
+const ptPhrases=[
+// frases inteiras / templates recorrentes
+["it needs a code that is set in the game","precisa de um código definido no jogo"],
+["needs a code that is set in the game","precisa de um código definido no jogo"],
+["look for it nearby, on a note, a computer or a person","procure por perto, num bilhete, num computador ou com uma pessoa"],
+["no code needed","não precisa de código"],
+["needs no code","não precisa de código"],
+["in different rooms or on different floors","em cômodos ou andares diferentes"],
+["garage offering repairs and resprays to lower recognition","oficina que faz reparos e repinturas para reduzir o reconhecimento"],
+["they also buy and register vehicles with standard trackers","também compra e registra veículos com rastreadores comuns"],
+["pawn shop that buys collectibles, like cards, doubloons and meteorites","loja de penhores que compra colecionáveis, como cartas, dobrões e meteoritos"],
+["liquor store selling beer, snacks, and smokes","loja de bebidas que vende cerveja, salgadinhos e cigarros"],
+["small, high-end jewelry store with luxury pieces for wealthy clientele","joalheria pequena e sofisticada, com peças de luxo para clientes ricos"],
+["small bank with marked bills on site","banco pequeno com cédulas marcadas no local"],
+["loan store with marked bills on site","loja de empréstimos com cédulas marcadas no local"],
+["a viable robbery target now that you have a dye pack jammer","um alvo viável de roubo agora que você tem um bloqueador de pacote de tinta"],
+["scan it with the waink app","escaneie com o app WAiNK"],
+["scan it with waink","escaneie com o WAiNK"],
+["scan it to unlock","escaneie para desbloquear"],
+["a meteorite fragment","um fragmento de meteorito"],
+["meteorite fragment","fragmento de meteorito"],
+["lying on the ground","no chão"],
+["on the bottom","no fundo"],
+["under water","debaixo d'água"],
+["underwater","subaquático"],
+["on top of the tower there is a sniper rifle","no topo da torre há um rifle de precisão"],
+["on top of the tower there is an sniper rifle","no topo da torre há um rifle de precisão"],
+["stand on a vehicle to reach the broken ladder","suba num veículo para alcançar a escada quebrada"],
+["broken ladder","escada quebrada"],
+["asks you to help","pede sua ajuda para"],
+["asks you to","pede para você"],
+["asks for","pede"],
+["gives you","te dá"],
+["give him","der a ele"],
+["give her","der a ela"],
+["if you carry a stash bag","se você estiver com uma bolsa de esconderijo"],
+["pops out of the dumpster","sai da lixeira"],
+["some of your loot","parte do seu saque"],
+["check the car's trunk for cash and drugs","confira o porta-malas do carro: tem dinheiro e drogas"],
+["comes out of the trunk of the car","sai do porta-malas do carro"],
+["land the jump using a stolen vehicle","complete o salto usando um veículo roubado"],
+["land the jump using a personal vehicle","complete o salto usando um veículo pessoal"],
+["land the jump over","complete o salto sobre"],
+["land the jump","complete o salto"],
+["chain both jumps","encadeie os dois saltos"],
+["land a front flip","faça um mortal para a frente"],
+["land a backflip","faça um mortal para trás"],
+["land a barrel roll","faça um giro lateral"],
+["using a personal vehicle","usando um veículo pessoal"],
+["using a stolen vehicle","usando um veículo roubado"],
+["with the metal detector","com o detector de metais"],
+["dive down and dig it up","mergulhe e desenterre"],
+["one of kenton's treasures","um dos tesouros de Kenton"],
+["a crude and roughly shaped bar of solid gold","uma barra de ouro maciço, bruta e mal moldada"],
+["an ivory statue of a serpent with amethyst eyes","uma estátua de marfim de uma serpente com olhos de ametista"],
+["a solid gold bracelet","uma pulseira de ouro maciço"],
+["a large chunk of purple sapphire","um grande pedaço de safira roxa"],
+["a sunken cargo ship on the sea floor","um navio cargueiro afundado no fundo do mar"],
+["a meteorite fragment lies inside","há um fragmento de meteorito dentro"],
+["there is a tiger in each of the garages of this house","há um tigre em cada uma das garagens desta casa"],
+["a junkie asks you to help her steal a car","uma viciada pede sua ajuda para roubar um carro"],
+["a man resists a car theft and gets shot several times","um homem resiste a um roubo de carro e é baleado várias vezes"],
+["there is cash, drugs and a pistol in the trunk of the car","há dinheiro, drogas e uma pistola no porta-malas do carro"],
+["something falls from the sky","algo cai do céu"],
+["you've met bud before","você já conheceu o Bud antes"],
+["follow bud to find out what","siga o Bud para descobrir o quê"],
+["kick or punch the mailbox to open it","chute ou soca a caixa de correio para abri-la"],
+["focus mode shows it","o modo de foco mostra"],
+["a full set of golf clubs in the bedroom","um conjunto completo de tacos de golfe no quarto"],
+["with a skull on one of the dressers","com um crânio numa das cômodas"],
+["behind the last door on the right","atrás da última porta à direita"],
+["on the first floor, on the floor to the left as soon as you enter","no primeiro andar, no chão à esquerda assim que você entra"],
+["or down the steps if you enter from the second floor","ou descendo os degraus se você entrar pelo segundo andar"],
+["on the magazine rack","na prateleira de revistas"],
+["enter from the side of the building","entre pela lateral do prédio"],
+["through a white door","por uma porta branca"],
+["on the couch in the trailer","no sofá do trailer"],
+["facial hair style","estilo de barba"],
+["a style from a style magazine","um estilo de uma revista de estilo"],
+["on the rooftop of the","no terraço do"],
+["used by","usado por"],
+["for dusting his crops","para pulverizar as plantações dele"],
+["found at his farm","encontrado na fazenda dele"],
+["with a unique finish","com um acabamento único"],
+["found outside a waterfront shack","encontrado do lado de fora de uma cabana à beira d'água"],
+["parked beyond the black gate","estacionado além do portão preto"],
+["illegal chop shop operating out of the","desmanche ilegal operando no pátio da"],
+["there's an illegal chop shop","há um desmanche ilegal"],
+["have a pill operation hidden in the abandoned","têm uma operação de comprimidos escondida no abandonado"],
+["a member reports a safe in the upstairs office on the west end","um membro relata um cofre no escritório do andar de cima, na extremidade oeste"],
+["in the back bedroom, and another set in the back bathroom","no quarto dos fundos, e outro conjunto no banheiro dos fundos"],
+["in the crate on the boat behind","na caixa no barco atrás de"],
+["on the back shelf, and 1 more","na prateleira dos fundos, e mais 1"],
+["on the table","na mesa"],
+["ultimate edition only","somente na Ultimate Edition"],
+];
+ptPhrases.push(
+// localização (frases com artigo/gênero resolvidos)
+["in the garage","na garagem"],["inside the garage","dentro da garagem"],
+["in the house","na casa"],["inside the house","dentro da casa"],
+["in front of the house","em frente à casa"],["in front of the building","em frente ao prédio"],
+["in front of the store","em frente à loja"],["in front of the garage","em frente à garagem"],
+["on the roof","no telhado"],["on the rooftop","no terraço"],
+["on top of the tower","no topo da torre"],["at the top of the tower","no topo da torre"],
+["at the top of the","no topo de"],["on top of the","em cima de"],["on top of a","em cima de um"],
+["in the trunk","no porta-malas"],["in the trunk of the car","no porta-malas do carro"],
+["in the back bedroom","no quarto dos fundos"],["in the back bathroom","no banheiro dos fundos"],
+["in the back room","no cômodo dos fundos"],["in the back office","no escritório dos fundos"],
+["in the back of the","na parte de trás de"],["in the back","nos fundos"],["at the back of the","nos fundos de"],["at the back","nos fundos"],
+["in the bedroom","no quarto"],["in the bathroom","no banheiro"],["in the kitchen","na cozinha"],
+["in the office","no escritório"],["in the building","no prédio"],["inside the building","dentro do prédio"],
+["in the parking lot","no estacionamento"],["in the trailer","no trailer"],
+["in the dumpster","na lixeira"],["in the box","na caixa"],["in the crate","na caixa"],
+["in the car","no carro"],["in your car","no seu carro"],["in the water","na água"],
+["in the pool","na piscina"],["in the alley","no beco"],["in the basement","no porão"],
+["in the warehouse","no armazém"],["in the apartment","no apartamento"],
+["in the store","na loja"],["inside the store","dentro da loja"],
+["on the ground","no chão"],["on the floor","no chão"],["on the table","na mesa"],
+["on the shelf","na prateleira"],["on the shelves","nas prateleiras"],
+["on the wall","na parede"],["on the beach","na praia"],["on the dock","no píer"],
+["on the boat","no barco"],["on the bridge","na ponte"],["under the bridge","sob a ponte"],
+["on the stairs","na escada"],["on the balcony","na varanda"],["on the porch","na varanda"],
+["on the counter","no balcão"],["behind the counter","atrás do balcão"],
+["behind the garage","atrás da garagem"],["behind the house","atrás da casa"],
+["behind the building","atrás do prédio"],["behind the store","atrás da loja"],
+["behind a locked door","atrás de uma porta trancada"],["locked door","porta trancada"],
+["next to the garage","ao lado da garagem"],["next to the house","ao lado da casa"],
+["next to the building","ao lado do prédio"],["next to the pool","ao lado da piscina"],
+["next to the","ao lado de"],["next to a","ao lado de um"],["next to","ao lado de"],
+["in front of","em frente a"],["behind","atrás de"],["inside","dentro de"],
+["nearby","nas proximidades"],["near","perto de"],["close to","perto de"],
+["on top of","em cima de"],["at the top","no topo"],["at the bottom","no fundo"],
+["at the end of the","no fim de"],["at the end of","no fim de"],["at the end","no fim"],
+["at the entrance","na entrada"],["near the entrance","perto da entrada"],["entrance","entrada"],
+["on the left","à esquerda"],["on the right","à direita"],["to the left","à esquerda"],["to the right","à direita"],
+["on the first floor","no primeiro andar"],["on the second floor","no segundo andar"],
+["on the third floor","no terceiro andar"],["first floor","primeiro andar"],["second floor","segundo andar"],
+["upstairs","no andar de cima"],["downstairs","no andar de baixo"],
+["south side of this building","lado sul deste prédio"],["north side","lado norte"],["south side","lado sul"],
+["east side","lado leste"],["west side","lado oeste"],["west end","extremidade oeste"],["east end","extremidade leste"],
+["upper left corner","canto superior esquerdo"],["upper right corner","canto superior direito"],
+["lower left corner","canto inferior esquerdo"],["lower right corner","canto inferior direito"],
+["located on the","localizado em"],["located in","localizado em"],["located at","localizado em"],
+["across from the","em frente a"],["across from","em frente a"],["across the street","do outro lado da rua"],
+["around the corner","virando a esquina"],["around the back","pelos fundos"],
+["through the door","pela porta"],["through the","pelo"],["out of the","para fora de"],["out of","para fora de"],
+["into the","para dentro de"],["into a","para dentro de um"],
+["under the","embaixo de"],["under a","embaixo de um"],["over the","sobre"],
+["by the bridge","perto da ponte"],["by the water","perto da água"],["by the pool","perto da piscina"],
+["by the door","perto da porta"],["by the garage","perto da garagem"],
+["in a dumpster","numa lixeira"],["in a box","numa caixa"],["in a crate","numa caixa"],
+["in a car","num carro"],["in a house","numa casa"],["in a garage","numa garagem"],
+["on a table","numa mesa"],["on a shelf","numa prateleira"],["on a boat","num barco"],
+["with a unique","com um único"],["with a","com um"],["with the","com"],
+["in the","em"],["on the","sobre"],["of the","de"],["to the","para"],["at the","em"],["from the","de"],
+// objetos / coletáveis / lugares genéricos
+["hidden packages","pacotes escondidos"],["hidden package","pacote escondido"],
+["weapon pickups","armas para coletar"],["weapon pickup","arma para coletar"],
+["collectible cards","cartas colecionáveis"],["collectible card","carta colecionável"],
+["sniper rifle","rifle de precisão"],["assault rifle","rifle de assalto"],
+["baseball bat","taco de beisebol"],["golf club","taco de golfe"],["golf clubs","tacos de golfe"],
+["sticky bombs","bombas adesivas"],["sticky bomb","bomba adesiva"],
+["molotov cocktails","coquetéis molotov"],["molotov cocktail","coquetel molotov"],
+["cash box","caixa de dinheiro"],["lockbox","caixa trancada"],["stash bag","bolsa de esconderijo"],
+["pills stash","esconderijo de comprimidos"],["weed stash","esconderijo de maconha"],
+["drug stash","esconderijo de drogas"],["cash stash","esconderijo de dinheiro"],
+["liquor store","loja de bebidas"],["convenience store","loja de conveniência"],
+["grocery store","mercado"],["pawn shop","loja de penhores"],["auto shop","oficina"],
+["chop shop","desmanche"],["illegal goods store","loja de mercadorias ilegais"],
+["loan store","loja de empréstimos"],["jewelry store","joalheria"],
+["gas station","posto de gasolina"],["police station","delegacia"],["fire station","quartel de bombeiros"],
+["parking lot","estacionamento"],["parking garage","garagem de estacionamento"],
+["radio tower","torre de rádio"],["water tower","caixa d'água elevada"],["lighthouse","farol"],
+["bowling alley","pista de boliche"],["strip club","clube de striptease"],["night club","boate"],
+["trailer park","parque de trailers"],["motel room","quarto de motel"],
+["metal detector","detector de metais"],["wanted level","nível de procurado"],
+["personal vehicle","veículo pessoal"],["stolen vehicle","veículo roubado"],
+["unique finish","acabamento único"],["unique livery","pintura única"],["custom livery","pintura personalizada"],
+["standard trackers","rastreadores comuns"],["marked bills","cédulas marcadas"],
+["legal advice","conselhos jurídicos"],["dye pack jammer","bloqueador de pacote de tinta"],
+["car theft","roubo de carro"],["bank robbery","assalto a banco"],["store robbery","assalto a loja"],
+["stunt jump","salto de manobra"],["stunt jumps","saltos de manobra"],
+["basketball hoop","cesta de basquete"],["fishing spot","ponto de pesca"],
+["shooting range","estande de tiro"],["drone race","corrida de drone"],
+["gang operation","operação de gangue"],["knife flight","voo rasante invertido"],
+["random event","evento aleatório"],["standout vehicle","veículo especial"],
+["underwater discovery","descoberta subaquática"],["message in a bottle","mensagem em uma garrafa"],
+["messages in a bottle","mensagens em garrafas"],["street art","arte de rua"],
+["manhole cover","tampa de bueiro"],["manhole tag","marca de bueiro"],
+["laundry basket","cesto de roupa suja"],["motorcycle spawn","ponto de surgimento da moto"],
+["bike garage","garagem de motos"],["storage room","depósito"],["living room","sala de estar"],
+["dining room","sala de jantar"],["front door","porta da frente"],["back door","porta dos fundos"],
+["white door","porta branca"],["black gate","portão preto"],["metal gate","portão de metal"],
+["wooden crate","caixa de madeira"],["wooden box","caixa de madeira"],["wooden deck","deck de madeira"],
+["sea floor","fundo do mar"],["cargo ship","navio cargueiro"],["fishing boat","barco de pesca"],
+["speed boat","lancha"],["patrol boat","barco de patrulha"],["police car","viatura"],["police officer","policial"],
+["homeless man","morador de rua"],["homeless woman","moradora de rua"],["naked man","homem nu"],
+["hungry man","homem faminto"],["old man","homem velho"],["old woman","mulher velha"],
+["young man","homem jovem"],["young woman","mulher jovem"],
+["dumpster lawyer","advogado da lixeira"],["attorney","advogado"],["lawyer","advogado"],
+["cocaine flamingo","flamingo de cocaína"],["cocaine flamingos","flamingos de cocaína"],
+["albino american alligator","jacaré-americano albino"],["blue axanthic iguana","iguana axântica azul"],
+["skunk ape effigy","efígie do Skunk Ape"],["sobriety test","teste de sobriedade"],
+["cigarette trick","truque do cigarro"],["cigarette tip-off","dica do cigarro"],
+["snake in the trunk","cobra no porta-malas"],["bear attack","ataque de urso"],
+["van stuck in the mud","van atolada na lama"],["stuck in the mud","atolado na lama"],
+["towable atm","caixa eletrônico rebocável"],["atm","caixa eletrônico"],
+["hoop","cesta"],["card","carta"],["cards","cartas"],["collectibles","colecionáveis"],["collectible","colecionável"],
+["safe","cofre"],["safes","cofres"],["cash","dinheiro"],["money","dinheiro"],["loot","saque"],
+["pills","comprimidos"],["pill","comprimido"],["weed","maconha"],["drugs","drogas"],["drug","droga"],
+["cocaine","cocaína"],["flamingo","flamingo"],["flamingos","flamingos"],
+["weapon","arma"],["weapons","armas"],["pistol","pistola"],["shotgun","espingarda"],
+["revolver","revólver"],["rifle","rifle"],["knife","faca"],["hammer","martelo"],["wrench","chave inglesa"],
+["parachute","paraquedas"],["mailbox","caixa de correio"],["dumpster","lixeira"],
+["garage","garagem"],["garages","garagens"],["houses","casas"],["buildings","prédios"],["apartments","apartamentos"],["trailers","trailers"],["boats","barcos"],["bridges","pontes"],["towers","torres"],["tigers","tigres"],["snakes","cobras"],["bears","ursos"],["house","casa"],["building","prédio"],["apartment","apartamento"],
+["bedroom","quarto"],["bathroom","banheiro"],["kitchen","cozinha"],["office","escritório"],
+["room","cômodo"],["rooms","cômodos"],["floor","andar"],["floors","andares"],
+["roof","telhado"],["rooftop","terraço"],["tower","torre"],["bridge","ponte"],
+["stairs","escada"],["ladder","escada"],["door","porta"],["doors","portas"],["gate","portão"],
+["window","janela"],["wall","parede"],["counter","balcão"],["shelf","prateleira"],["shelves","prateleiras"],
+["table","mesa"],["chair","cadeira"],["couch","sofá"],["bed","cama"],["dresser","cômoda"],["dressers","cômodas"],
+["trailer","trailer"],["warehouse","armazém"],["basement","porão"],["alley","beco"],
+["pool","piscina"],["dock","píer"],
+["boat","barco"],["ship","navio"],["wreck","destroços"],["container","contêiner"],["crate","caixa"],["box","caixa"],
+["bag","bolsa"],["trunk","porta-malas"],["car","carro"],["cars","carros"],["truck","caminhão"],
+["van","van"],["vans","vans"],["vehicle","veículo"],["vehicles","veículos"],["motorcycle","moto"],
+["bike","moto"],["bicycle","bicicleta"],["helicopter","helicóptero"],["plane","avião"],
+["store","loja"],["stores","lojas"],["shop","loja"],["bank","banco"],["banks","bancos"],
+["vault","cofre-forte"],["vaults","cofres-fortes"],["treasure","tesouro"],["treasures","tesouros"],
+["magazine","revista"],["magazines","revistas"],["book","livro"],["books","livros"],["comics","quadrinhos"],
+
+["corner","esquina"],["entrance","entrada"],["shutter","porta de enrolar"],["fence","cerca"],
+["ground","chão"],["water","água"],["mud","lama"],["shack","cabana"],["farm","fazenda"],
+["gym","academia"],["club","clube"],["bar","bar"],["restaurant","restaurante"],["hotel","hotel"],["motel","motel"],
+["man","homem"],["woman","mulher"],["men","homens"],["women","mulheres"],["guy","cara"],["girl","garota"],
+["police","polícia"],["cops","policiais"],["gang","gangue"],["member","membro"],["members","membros"],
+["driver","motorista"],["cashier","caixa"],["robber","assaltante"],["junkie","viciado"],
+["snake","cobra"],["tiger","tigre"],["bear","urso"],["alligator","jacaré"],["iguana","iguana"],
+["skull","crânio"],["statue","estátua"],["bracelet","pulseira"],["gemstone","pedra preciosa"],
+["ingot","lingote"],["gold","ouro"],["silver","prata"],["bronze","bronze"],
+["security","segurança"],["robbery","roubo"],["theft","furto"],["challenge","desafio"],
+["code","código"],["note","bilhete"],["computer","computador"],["person","pessoa"],
+["chapter","capítulo"],["mission","missão"],["race","corrida"],["races","corridas"],
+["hunting","caça"],["fishing","pesca"],["diving","mergulho"],["swimming","natação"],
+["pickup","coleta"],["pickups","coletas"],["spawn","ponto de surgimento"],
+["livery","pintura"],["finish","acabamento"],["style","estilo"],["styling","estilo"],
+["request","pedido"],["advice","conselho"],["help","ajuda"],["crash","acidente"],
+["hotspot","ponto de interesse"],["flight","voo"],["pool","piscina"],["range","estande"],
+["standard","padrão"],["unique","único"],["custom","personalizado"],["rare","raro"],
+["small","pequeno"],["large","grande"],["big","grande"],["old","velho"],["new","novo"],
+["abandoned","abandonado"],["locked","trancado"],["broken","quebrado"],["hidden","escondido"],
+["parked","estacionado"],["stolen","roubado"],["marked","marcado"],["illegal","ilegal"],
+["first","primeiro"],["second","segundo"],["third","terceiro"],["last","último"],["other","outro"],
+["north","norte"],["south","sul"],["east","leste"],["west","oeste"],
+
+["side","lado"],["end","fim"],
+["two","dois"],["three","três"],["four","quatro"],["five","cinco"],
+["and","e"],["or","ou"],["with","com"],["without","sem"],["from","de"],
+["you","você"],["your","seu"],["he","ele"],["she","ela"],["they","eles"],["them","eles"],
+["him","ele"],["her","ela"],["his","dele"],["their","deles"],["this","este"],["that","esse"],
+["here","aqui"],["there","lá"],["where","onde"],["when","quando"],["what","o quê"],
+["there is","há"],["there are","há"],["there's","há"],["is","é"],["are","são"],
+["can","pode"],["will","vai"],["needs","precisa"],["need","precisa"],["needed","necessário"],
+["asks","pede"],["ask","pedir"],["gives","dá"],["give","dar"],["gets","pega"],["get","pegar"],
+["take","pegar"],["find","encontrar"],["found","encontrado"],["look","olhar"],["see","ver"],
+["go","ir"],["come","vir"],["enter","entrar"],["open","abrir"],["close","fechar"],
+["steal","roubar"],["shoot","atirar"],["kill","matar"],["drive","dirigir"],["dive","mergulhar"],
+["jump","salto"],["land","aterrissar"],["climb","escalar"],["break","quebrar"],
+["using","usando"],["carry","carregar"],
+["scan","escanear"],["unlock","desbloquear"],["unlocked","desbloqueado"],
+["buy","comprar"],["sell","vender"],["repair","reparo"],["repairs","reparos"],["respray","repintura"],["resprays","repinturas"],
+["register","registrar"],["offers","oferece"],["offering","oferecendo"],
+["to store","para guardar"],["stored","guardado"],["to stick up","para assaltar"],
+["to reach","para alcançar"],["to open","para abrir"],["to find","para encontrar"],
+["to unlock","para desbloquear"],["to help","para ajudar"],["to steal","para roubar"],
+["to lower","para reduzir"],["to move","para mover"],["to buy","para comprar"],
+["only","somente"],["also","também"],["just","só"],["about","cerca de"],["around","ao redor de"],
+["after","depois de"],["before","antes de"],["then","então"],["now","agora"],["again","de novo"],
+["if","se"],["but","mas"],["as","como"],
+);
+ptPhrases.push(
+["pill operation hidden in the abandoned","operação de comprimidos escondida no abandonado"],
+["pill operation","operação de comprimidos"],["operation","operação"],
+["hidden in the","escondido em"],["cash in box","dinheiro na caixa"],["in box","na caixa"],
+["store shelves","prateleiras da loja"],["asks to hold your gun","pede para segurar sua arma"],
+["hold your gun","segurar sua arma"],["gun","arma"],["guns","armas"],["hold","segurar"],
+["they use to move","que eles usam para transportar"],["they use to","que eles usam para"],
+["move pills","transportar comprimidos"],["purple drank","Purple Drank"],
+["on the magazine rack inside the","na prateleira de revistas dentro do"],
+["a convenience store in","uma loja de conveniência em"],["a liquor store in","uma loja de bebidas em"],
+["a grocery store on","um mercado em"],["convenience store located on the upper left corner of","loja de conveniência localizada no canto superior esquerdo de"],
+["located on the upper left corner of","localizada no canto superior esquerdo de"],
+["on coral ave","na Coral Ave"],
+);
+ptPhrases.push(
+["a grocery store","um mercado"],["a minimarket","um minimercado"],["minimarket","minimercado"],
+["a pawn shop","uma loja de penhores"],["a convenience store","uma loja de conveniência"],
+["a liquor store","uma loja de bebidas"],["a small bank","um banco pequeno"],
+["large bank","banco grande"],["small bank","banco pequeno"],["on site","no local"],
+["side mission","missão secundária"],["part of a","parte de uma"],["shipwreck","naufrágio"],
+["player","jogador"],["directed here","direcionado para cá"],["opportunity","oportunidade"],
+["meth front","fachada de metanfetamina"],["weed front","fachada de maconha"],["front","fachada"],
+["between the rocks","entre as pedras"],["between","entre"],["rocks","pedras"],["location:","Local:"],
+["outside the","do lado de fora de"],["outside a","do lado de fora de um"],["outside","do lado de fora"],
+["right next to","bem ao lado de"],["turn right","vire à direita"],["turn left","vire à esquerda"],
+["back of the","parte de trás de"],["back to","de volta para"],["come back","voltar"],["go back","voltar"],
+["running off","fugindo"],["off the","fora de"],["for a","para um"],["for the","para"],
+["for you","para você"],["for him","para ele"],["for her","para ela"],["for sale","à venda"],
+["swamp","pântano"],["monster","monstro"],["deer","cervo"],["forest","floresta"],["smoke","fumaça"],
+["screaming","gritando"],["killing","matando"],["heard","ouvido"],["coming off","saindo de"],
+["green smoke","fumaça verde"],["down the steps","descendo os degraus"],["down the","descendo"],
+["tigers in the garages","tigres nas garagens"],["in the garages","nas garagens"],
+["in the rooms","nos cômodos"],["in the offices","nos escritórios"]
+);
+ptPhrases.push(
+["base jump","salto BASE"],["in the river","no rio"],["in the lake","no lago"],["on the beach","na praia"],
+["will pay","vai pagar"],["dropped off at","entregues em"],["dropped off","entregues"],
+["at his auto shop","na oficina dele"],["at his trailer","no trailer dele"],["at his lockup","no depósito dele"],
+["lockup","depósito"],["stolen goods","mercadorias roubadas"],["goods","mercadorias"],["any","quaisquer"],
+["what little he can","o pouco que ele pode"],["narcotics","narcóticos"],["jewelry","joias"],
+["low-key untracked","discretos e sem rastreador"],["untracked","sem rastreador"],["for a fee","por uma taxa"],["fee","taxa"],
+["he'll also register them as personal vehicles","ele também os registra como veículos pessoais"],
+["register them as personal vehicles","registra como veículos pessoais"],
+["use the abandoned","usam o abandonado"],["use this","usam este"],["use the","usam"],
+["traffic cocaine","traficam cocaína"],["handle cocaine shipments","lidar com remessas de cocaína"],
+["breed exotic animals","criar animais exóticos"],["exotic animal business","negócio de animais exóticos"],
+["run-down motel","motel decadente"],["remote fishing shack","cabana de pesca remota"],
+["privacy of this","privacidade desta"],["dealing","tráfico"],["farming","cultivo"],
+["toolbox","caixa de ferramentas"],["beside","ao lado de"],["chest","baú"],
+["in a case","numa maleta"],["catch","pegue"],["cow","vaca"],
+["free the captured","liberte o capturado"],["rabbit hutch","coelheira"],["by the","perto de"],
+["in a","em um"],["on some","sobre alguns"],["some","alguns"],["teller robbery","roubo ao caixa"],
+["shipments","remessas"],["exotic","exótico"],["animals","animais"],["animal","animal"],
+["remote","remoto"],["privacy","privacidade"],["business","negócio"]
+);
+ptPhrases.push(["one of the","um de"],["one of","um de"],["pay for","pagar por"]);
+ptPhrases.push(
+["dropped off at his lockup","entregues no depósito dele"],
+["dropped off at his trailer","entregues no trailer dele"],
+["pay for any","pagar por quaisquer"],["to handle","para lidar com"],
+["real flamingos","flamingos de verdade"],["among","entre"]
+);
+const ptRules=(()=>{const seen=new Set(),out=[];
+[...ptPhrases].sort((a,b)=>b[0].length-a[0].length).forEach(([en,pt])=>{
+const key=en.toLowerCase();if(seen.has(key))return;seen.add(key);
+const esc=en.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+out.push([new RegExp('(?<![A-Za-zÀ-ÿ])'+esc+'(?![A-Za-zÀ-ÿ])','gi'),pt,key.split(/[^a-zà-ÿ']+/)[0]]);});
+return out;})();
+const ptCache=new Map();
+function translatePT(value){
+const raw=String(value??'');if(!raw)return raw;
+if(ptCache.has(raw))return ptCache.get(raw);
+let out=ptExact[raw.trim().toLowerCase()];
+if(out===undefined){out=raw;
+ptPatterns.forEach(([re,pt])=>out=out.replace(re,pt));
+const words=new Set(out.toLowerCase().match(/[a-zà-ÿ']+/g)||[]);
+ptRules.forEach(([re,pt,first])=>{if(words.has(first))out=out.replace(re,m=>/^[A-ZÀ-Þ]/.test(m)?pt.charAt(0).toUpperCase()+pt.slice(1):pt);});}
+ptCache.set(raw,out);return out;}
+function normalizeSearch(value){return String(value??'').toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+const translateDescription=translatePT;
+// Imagens dos pontos (screenshots e ícones): rota direta e estável do
+// raw.githubusercontent.com, como já feito nos JSONs — a origem antiga
+// (fbritoferreira.github.io/gta6/) responde 301 para outro domínio.
+// Ela fica como reserva: se a imagem falhar, o onerror global troca
+// uma única vez para gameIconFallbackBase (sem loop) e, falhando de
+// novo, mostra o placeholder. Só entram as imagens já referenciadas
+// nos dados do projeto.
+const gameIconBase='https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/';
+const gameIconFallbackBase='https://fbritoferreira.github.io/gta6/';
 const categoryPin={card:'collectible-card',magazine:'magazine',bookswap:'book-swap',waink:'waink-curiosity',food:'bar',transport:'bus-stop',safehouse:'safehouse',fence:'fence'};
 const pinAliases={comics:'magazine','cafe-takeout':'street-food','food-and-drink':'bar','phone-store':'electronics',parachuting:'base-jump','gang-compound':'gang-operation','vehicle-mod-shop':'pay-n-spray'};
 let knownPins=new Set();
 function itemPin(p){const type=String(p.id||'').replace(/-\d+$/,'');const wanted=pinAliases[type]||type;if(knownPins.has(wanted))return wanted;const fallback=categoryPin[p.kind];return fallback&&knownPins.has(fallback)?fallback:null}
-function itemPinUrl(p){const pin=itemPin(p);return pin?gameIconBase+'icons/pins/'+encodeURIComponent(pin)+'.webp':gameIconBase+'icons/'+encodeURIComponent(p.kind)+'.svg'}
-function itemScreenshot(p){if(!p.screenshot)return '';const path=String(p.screenshot);return /^https?:\/\//i.test(path)?path:gameIconBase+path.replace(/^\//,'')}
-function categoryTitle(p){return p.type||p.kind||'Ponto de interesse'}
+function itemPinPath(p){const pin=itemPin(p);return pin?'icons/pins/'+encodeURIComponent(pin)+'.webp':'icons/'+encodeURIComponent(p.kind)+'.svg'}
+function itemPinUrl(p){return gameIconBase+itemPinPath(p)}
+function itemPinFallbackUrl(p){return gameIconFallbackBase+itemPinPath(p)}
+function itemScreenshotPath(p){if(!p.screenshot)return '';const path=String(p.screenshot);return /^https?:\/\//i.test(path)?null:path.replace(/^\//,'')}
+function itemScreenshot(p){if(!p.screenshot)return '';const rel=itemScreenshotPath(p);return rel===null?String(p.screenshot):gameIconBase+rel}
+function itemScreenshotFallback(p){const rel=itemScreenshotPath(p);return rel?gameIconFallbackBase+rel:''}
+// Faixa 16:9 sempre presente (reserva o espaço, sem pulo de layout):
+// com foto, toque/clique amplia; sem foto ou com erro nas duas origens,
+// o placeholder mostra o ícone e a categoria, sem ícone quebrado.
+function shotFigure(p,extraClass){const shot=itemScreenshot(p),title=translateDescription(p.name);
+return '<figure class="shot-wrap '+extraClass+(shot?'':' shot-empty')+'"'+(shot?' role="button" tabindex="0" aria-label="Ampliar imagem de '+esc(title)+'"':'')+'>'
++(shot?'<img class="shot-img" src="'+esc(shot)+'" data-fallback-src="'+esc(itemScreenshotFallback(p))+'" data-title="'+esc(title)+'" alt="Imagem de '+esc(title)+'" width="320" height="180" loading="lazy" decoding="async">':'')
++'<span class="shot-placeholder"><img src="'+esc(itemPinUrl(p))+'" data-fallback-src="'+esc(itemPinFallbackUrl(p))+'" alt="" loading="lazy"><span>'+(shot?'Imagem indisponível':'Sem imagem')+' · '+esc(categoryTitle(p))+'</span></span>'
++(shot?'<span class="shot-zoom-hint">⤢ Ampliar</span>':'')+'</figure>'}
+function categoryTitle(p){return translatePT(p.type||p.kind||'Ponto de interesse')}
 function render(){
-const q=document.getElementById('search').value.toLocaleLowerCase('pt-BR'),cat=document.getElementById('category').value,ev=document.getElementById('evidence').value,region=document.getElementById('regionFilter').value,chapter=document.getElementById('chapterFilter').value;
+const q=normalizeSearch(document.getElementById('search').value.trim()),cat=document.getElementById('category').value,ev=document.getElementById('evidence').value,region=document.getElementById('regionFilter').value,chapter=document.getElementById('chapterFilter').value;
 const nearby=document.getElementById('nearbyOnly').checked,radius=Number(document.getElementById('nearbyRadius').value),center=map.getCenter();
-const filtered=points.filter(p=>(cat?p.category===cat:!!q)&&(!ev||p.status===ev)&&(!region||(p.region||String(p.area||'').split(',').pop().trim())===region)&&(!chapter||(chapterAvailability[p.id]||'nao-verificado')===chapter)&&(!q||(p.name+' '+p.description).toLocaleLowerCase('pt-BR').includes(q))&&(!nearby||Math.hypot(p.coordinates[0]-center.lat,p.coordinates[1]-center.lng)<=radius));
+const filtered=points.filter(p=>(cat?p.category===cat:!!q)&&(!ev||p.status===ev)&&(!region||(p.region||String(p.area||'').split(',').pop().trim())===region)&&(!chapter||(chapterAvailability[p.id]||'nao-verificado')===chapter)&&(!q||p.searchText.includes(q))&&(!nearby||Math.hypot(p.coordinates[0]-center.lat,p.coordinates[1]-center.lng)<=radius));
 markers.clearLayers();markerById.clear();
 filtered.forEach(p=>{
 if(Array.isArray(p.coordinates)&&p.coordinates.length===2){
 const iconUrl=itemPinUrl(p),shot=itemScreenshot(p);
 const isWeapon=p.category==='armas',rarity=weaponRarity[p.id]||'common';
-const icon=L.divIcon({className:'',html:'<div class="'+(isWeapon?'pin-icon-weapon '+(rarity==='legendary'?'legendary':'common'):'pin-icon pin-icon-game')+'"><img src="'+iconUrl+'" alt="'+esc(categoryTitle(p))+'" loading="lazy"></div>',iconSize:isWeapon?[40,40]:[36,40],iconAnchor:isWeapon?[20,20]:[18,36],popupAnchor:[0,isWeapon?-20:-34]});
-const marker=L.marker(p.coordinates,{icon});markerById.set(p.id,marker);marker.bindPopup('<div class="popup-item">'+(shot?'<img class="popup-item-image" src="'+esc(shot)+'" alt="Imagem de '+esc(p.name)+'" loading="lazy" onerror="this.style.display=\'none\'">':'<img class="popup-item-image" src="'+iconUrl+'" alt="'+esc(categoryTitle(p))+'" loading="lazy">')+'<div class="popup-item-content"><b>'+esc(translateDescription(p.name))+'</b><div>'+esc(translateDescription(p.description))+'</div></div></div><small>'+esc(p.area||'Leonida')+' · '+esc(statuses[p.status]||p.status)+(isWeapon?'<br><small>Raridade: '+(rarity==='legendary'?'Lendária — permanece no inventário':'Comum — pode ser perdida')+'</small>':'')+'</small><br><small>Coordenadas do catálogo: '+p.coordinates[1].toFixed(4)+', '+(-p.coordinates[0]).toFixed(4)+'</small>').addTo(markers);
+const icon=L.divIcon({className:'',html:'<div class="'+(isWeapon?'pin-icon-weapon '+(rarity==='legendary'?'legendary':'common'):'pin-icon pin-icon-game')+'"><img src="'+iconUrl+'" data-fallback-src="'+esc(itemPinFallbackUrl(p))+'" alt="'+esc(categoryTitle(p))+'" loading="lazy"></div>',iconSize:isWeapon?[40,40]:[36,40],iconAnchor:isWeapon?[20,20]:[18,36],popupAnchor:[0,isWeapon?-20:-34]});
+const marker=L.marker(p.coordinates,{icon});markerById.set(p.id,marker);marker.bindPopup('<div class="popup-item">'+shotFigure(p,'popup-shot')+'<div class="popup-item-content"><b>'+esc(translateDescription(p.name))+'</b><div>'+esc(translateDescription(p.description))+'</div></div></div><small>'+esc(p.area||'Leonida')+' · '+esc(statuses[p.status]||p.status)+(isWeapon?'<br><small>Raridade: '+(rarity==='legendary'?'Lendária — permanece no inventário':'Comum — pode ser perdida')+'</small>':'')+'</small><br><small>Coordenadas do catálogo: '+p.coordinates[1].toFixed(4)+', '+(-p.coordinates[0]).toFixed(4)+'</small>',{maxWidth:340,minWidth:260}).addTo(markers);
 }
 });
 const progressText=document.getElementById('progressText'),progressBar=document.getElementById('progressBar');
@@ -367,7 +926,7 @@ if(filtered.length){const done=filtered.filter(p=>found.has(p.id)).length;progre
 const count=document.getElementById('resultCount');
 count.textContent=filtered.length+' ponto(s) encontrado(s)'+(nearby?' perto do centro atual do mapa':'');
 const out=document.getElementById('results'),limit=80,listed=filtered.slice(0,limit);
-out.innerHTML=(!cat&&!q)?'<div class="empty">Selecione uma categoria nos filtros para exibir os pontos no mapa — ou pesquise pelo nome para buscar em todas as categorias.</div>':listed.length?listed.map(p=>{const shot=itemScreenshot(p),pin=itemPinUrl(p);return '<div class="item"><div class="item-main"><img class="item-thumb" src="'+pin+'" alt="Ícone de '+esc(categoryTitle(p))+'" loading="lazy"><div class="item-copy"><strong>'+esc(p.name)+'</strong><small>'+esc(cats[p.category]||p.category)+' • '+esc(statuses[p.status]||p.status)+(found.has(p.id)?' • ✓ Encontrado':'')+'</small></div></div>'+(shot?'<img class="item-detail-shot" src="'+esc(shot)+'" alt="Imagem do local '+esc(p.name)+'" loading="lazy" onerror="this.style.display=\'none\'">':'')+'<p class="hint">'+esc(translateDescription(p.description))+'</p><small>'+esc(p.area||'Leonida')+'</small><label class="chapter-label" for="chapter-'+esc(p.id)+'">Disponibilidade na história</label><select class="chapter-select" id="chapter-'+esc(p.id)+'" data-chapter-id="'+esc(p.id)+'"><option value="nao-verificado"'+((chapterAvailability[p.id]||'nao-verificado')==='nao-verificado'?' selected':'')+'>Ainda não verificado</option><option value="cap1"'+(chapterAvailability[p.id]==='cap1'?' selected':'')+'>Capítulo 1</option><option value="posteriores"'+(chapterAvailability[p.id]==='posteriores'?' selected':'')+'>Capítulos posteriores</option></select>'+(p.category==='armas'?'<label class="weapon-rarity-label" for="rarity-'+esc(p.id)+'">Classificação da arma</label><select class="weapon-rarity-select" id="rarity-'+esc(p.id)+'" data-rarity-id="'+esc(p.id)+'"><option value="common"'+((weaponRarity[p.id]||'common')==='common'?' selected':'')+'>⚪ Comum — pode ser perdida</option><option value="legendary"'+(weaponRarity[p.id]==='legendary'?' selected':'')+'>🟡 Lendária — permanece no inventário</option></select>':'')+'<div class="item-actions"><button data-view="'+esc(p.id)+'">Ver no mapa</button><button data-id="'+esc(p.id)+'">'+(found.has(p.id)?'Desmarcar encontrado':'Marcar como encontrado')+'</button></div></div>'}).join(''):'<div class="empty">Nenhum ponto encontrado com estes filtros. Tente aumentar o raio, mover o mapa ou limpar algum filtro.</div>';
+out.innerHTML=(!cat&&!q)?'<div class="empty">Selecione uma categoria nos filtros para exibir os pontos no mapa — ou pesquise pelo nome para buscar em todas as categorias.</div>':listed.length?listed.map(p=>{const shot=itemScreenshot(p),pin=itemPinUrl(p);return '<div class="item"><div class="item-main"><img class="item-thumb" src="'+pin+'" data-fallback-src="'+esc(itemPinFallbackUrl(p))+'" alt="Ícone de '+esc(categoryTitle(p))+'" loading="lazy"><div class="item-copy"><strong>'+esc(translateDescription(p.name))+'</strong><small>'+esc(cats[p.category]||p.category)+' • '+esc(statuses[p.status]||p.status)+(found.has(p.id)?' • ✓ Encontrado':'')+'</small></div></div>'+shotFigure(p,'card-shot')+'<p class="hint">'+esc(translateDescription(p.description))+'</p><small>'+esc(p.area||'Leonida')+'</small><label class="chapter-label" for="chapter-'+esc(p.id)+'">Disponibilidade na história</label><select class="chapter-select" id="chapter-'+esc(p.id)+'" data-chapter-id="'+esc(p.id)+'"><option value="nao-verificado"'+((chapterAvailability[p.id]||'nao-verificado')==='nao-verificado'?' selected':'')+'>Ainda não verificado</option><option value="cap1"'+(chapterAvailability[p.id]==='cap1'?' selected':'')+'>Capítulo 1</option><option value="posteriores"'+(chapterAvailability[p.id]==='posteriores'?' selected':'')+'>Capítulos posteriores</option></select>'+(p.category==='armas'?'<label class="weapon-rarity-label" for="rarity-'+esc(p.id)+'">Classificação da arma</label><select class="weapon-rarity-select" id="rarity-'+esc(p.id)+'" data-rarity-id="'+esc(p.id)+'"><option value="common"'+((weaponRarity[p.id]||'common')==='common'?' selected':'')+'>⚪ Comum — pode ser perdida</option><option value="legendary"'+(weaponRarity[p.id]==='legendary'?' selected':'')+'>🟡 Lendária — permanece no inventário</option></select>':'')+'<div class="item-actions"><button data-view="'+esc(p.id)+'">Ver no mapa</button><button data-id="'+esc(p.id)+'">'+(found.has(p.id)?'Desmarcar encontrado':'Marcar como encontrado')+'</button></div></div>'}).join(''):'<div class="empty">Nenhum ponto encontrado com estes filtros. Tente aumentar o raio, mover o mapa ou limpar algum filtro.</div>';
 if(filtered.length>limit)out.innerHTML+='<p class="hint">Mostrando os primeiros '+limit+' de '+filtered.length+' resultados. Refine a pesquisa para encontrar um ponto específico.</p>';
 out.querySelectorAll('select[data-chapter-id]').forEach(el=>el.addEventListener('change',()=>{chapterAvailability[el.dataset.chapterId]=el.value;localStorage.setItem('gta6-chapters',JSON.stringify(chapterAvailability));render()}));
 out.querySelectorAll('select[data-rarity-id]').forEach(el=>el.addEventListener('change',()=>{weaponRarity[el.dataset.rarityId]=el.value;localStorage.setItem('gta6-weapon-rarity',JSON.stringify(weaponRarity));render()}));
@@ -384,7 +943,7 @@ const r=await fetch(source);if(!r.ok)throw Error('HTTP '+r.status);
 const data=await r.json();
 try{const pins=await fetchUpstreamJSON('icons/pins/index.json');if(Array.isArray(pins))knownPins=new Set(pins.filter(p=>typeof p==='string'&&p))}catch(e){console.warn('Índice de pins indisponível; usando ícones de categoria',e)}
 const categories={weapon:'armas',vehicle:'veiculos',bank:'dinheiro',smash:'dinheiro',store:'dinheiro',safe:'dinheiro',towatm:'dinheiro',payday:'dinheiro',treasure:'dinheiro',card:'segredos',package:'segredos',bottle:'segredos',meteorite:'segredos',bookswap:'segredos',mural:'segredos',streetart:'segredos',waink:'segredos',magazine:'segredos',flamingo:'segredos',underwater:'segredos',kenton:'segredos',playlist:'segredos',gang:'missoes',race:'missoes',arcade:'missoes',stunt:'missoes',basejump:'missoes',hoop:'missoes',drone:'missoes',fishing:'missoes',knife:'missoes',bridge:'missoes',hunting:'missoes',event:'missoes',meditation:'missoes',range:'missoes',bret:'missoes',fence:'dinheiro'};
-points=(Array.isArray(data)?data:[]).filter(p=>categories[p.kind]).map(p=>({id:p.id,name:translateDescription(p.name),type:p.type,description:p.description||'',screenshot:p.screenshot||null,category:categories[p.kind],kind:p.kind,status:'relatado',coordinates:[-Number(p.y),Number(p.x)],area:p.area,region:p.region,source:'Open GTA 6 Map'}));
+points=(Array.isArray(data)?data:[]).filter(p=>categories[p.kind]).map(p=>({id:p.id,name:p.name,type:p.type,description:p.description||'',searchText:normalizeSearch(p.name+' '+(p.description||'')+' '+translatePT(p.name)+' '+translatePT(p.description||'')),screenshot:p.screenshot||null,category:categories[p.kind],kind:p.kind,status:'relatado',coordinates:[-Number(p.y),Number(p.x)],area:p.area,region:p.region,source:'Open GTA 6 Map'}));
 const regionSelect=document.getElementById('regionFilter');const regions=[...new Set(points.map(p=>p.region||String(p.area||'').split(',').pop().trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));regions.forEach(name=>{const o=document.createElement('option');o.value=name;o.textContent=name;regionSelect.appendChild(o)});
 document.getElementById('catalogStatus').textContent='📍 '+points.length+' pontos comunitários carregados. As informações estão classificadas como “Relatado” e precisam de verificação antes de serem tratadas como confirmadas.';
 render();
@@ -393,11 +952,36 @@ render();
 
 const imageZoom=document.getElementById('imageZoom');
 const imageZoomPhoto=document.getElementById('imageZoomPhoto');
-function closeImageZoom(){imageZoom.classList.remove('is-open');document.body.classList.remove('image-zoom-active');imageZoomPhoto.removeAttribute('src')}
-function openImageZoom(img){if(!img||!img.src)return;imageZoomPhoto.src=img.currentSrc||img.src;imageZoomPhoto.alt=img.alt||'Imagem ampliada';imageZoom.classList.add('is-open');document.body.classList.add('image-zoom-active')}
-document.addEventListener('click',event=>{const img=event.target.closest('.popup-item-image,.item-detail-shot');if(img){event.preventDefault();openImageZoom(img)}});
-document.getElementById('imageZoomClose').addEventListener('click',closeImageZoom);
-imageZoom.addEventListener('click',event=>{if(event.target===imageZoom)closeImageZoom()});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&imageZoom.classList.contains('is-open'))closeImageZoom()});
+const imageZoomCaption=document.getElementById('imageZoomCaption');
+const imageZoomClose=document.getElementById('imageZoomClose');
+function closeImageZoom(){imageZoom.classList.remove('is-open');document.body.classList.remove('image-zoom-active');imageZoomPhoto.removeAttribute('src');imageZoomCaption.textContent=''}
+function openImageZoom(img){if(!img||!img.src)return;
+delete imageZoomPhoto.dataset.fallbackTried;
+imageZoomPhoto.style.display='';
+imageZoomPhoto.dataset.fallbackSrc=img.dataset.fallbackSrc||'';
+imageZoomPhoto.src=img.currentSrc||img.src;
+imageZoomPhoto.alt=img.alt||'Imagem ampliada';
+imageZoomCaption.textContent=img.dataset.title||'';
+imageZoom.classList.add('is-open');document.body.classList.add('image-zoom-active');
+imageZoomClose.focus({preventScroll:true});}
+document.addEventListener('click',event=>{const wrap=event.target.closest('.shot-wrap:not(.shot-empty)');if(wrap){const img=wrap.querySelector('.shot-img');if(img){event.preventDefault();openImageZoom(img)}}});
+document.addEventListener('keydown',event=>{
+if(event.key==='Escape'&&imageZoom.classList.contains('is-open')){closeImageZoom();return}
+if((event.key==='Enter'||event.key===' ')&&event.target.classList&&event.target.classList.contains('shot-wrap')&&!event.target.classList.contains('shot-empty')){event.preventDefault();openImageZoom(event.target.querySelector('.shot-img'))}});
+imageZoomClose.addEventListener('click',closeImageZoom);
+// Fecha tocando fora da foto (fundo, legenda ou dica) ou no X.
+imageZoom.addEventListener('click',event=>{if(event.target!==imageZoomPhoto)closeImageZoom()});
+// Fallback de origem das imagens: na primeira falha troca uma única vez
+// para a origem reserva (data-fallback-src); falhando de novo, a foto
+// vira placeholder discreto e ícones somem sem quebrar o layout.
+document.addEventListener('error',event=>{
+const img=event.target;
+if(!img||img.tagName!=='IMG')return;
+if(img.dataset.fallbackSrc&&!img.dataset.fallbackTried){img.dataset.fallbackTried='1';img.src=img.dataset.fallbackSrc;return}
+const wrap=img.closest('.shot-wrap');
+if(wrap&&img.classList.contains('shot-img')){wrap.classList.add('shot-empty');wrap.removeAttribute('role');wrap.removeAttribute('tabindex');return}
+if(img===imageZoomPhoto){img.style.display='none';imageZoomCaption.textContent='Imagem indisponível';return}
+img.style.visibility='hidden';
+},true);
 </script>
 </body></html>
