@@ -107,6 +107,15 @@ aside .item small{color:#b9b4c6}
 .chapter-select{width:100%;min-height:40px;padding:8px 10px;border-radius:8px;border:1px solid #59415e;background:#171923;color:#f4f5f7;font:inherit;font-size:13px}
 .leaflet-control-layers input[type=radio],.leaflet-control-layers input[type=checkbox]{width:16px;height:16px;min-height:0;padding:0;margin:0 6px 0 0;accent-color:#e66bb0;vertical-align:-3px}
 .leaflet-control-layers label{margin:4px 0;font-weight:500;font-size:13px;cursor:pointer}
+#map{background:#11424f}
+#map.map-night{background:#071824}
+.leaflet-tile-pane{filter:saturate(1.18) contrast(1.06) brightness(1.02)}
+#map.map-night .leaflet-tile-pane{filter:saturate(1.12) contrast(1.1) brightness(1.07)}
+.leaflet-tile{outline:1px solid transparent;backface-visibility:hidden}
+.leaflet-container{background:#11424f}
+#map.map-night .leaflet-container,#map.map-night{background:#071824}
+.map-region span{color:#ffffff;font-size:15px;letter-spacing:.14em;text-shadow:-1px -1px 3px #0a1418,1px -1px 3px #0a1418,-1px 1px 3px #0a1418,1px 1px 3px #0a1418,0 0 8px rgba(10,20,24,.85)}
+.map-locality span{color:#f7f3e8;text-shadow:-1px -1px 2px #0a1418,1px -1px 2px #0a1418,-1px 1px 2px #0a1418,1px 1px 2px #0a1418,0 0 6px rgba(10,20,24,.8)}
 .cluster-icon{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid rgba(255,255,255,.92);background:linear-gradient(135deg,rgba(243,76,155,.92),rgba(67,213,210,.92));color:#fff;font-weight:800;box-shadow:0 2px 9px #000c;text-shadow:0 1px 2px #0009}
 </style>
 </head>
@@ -155,10 +164,11 @@ const nightLayer=L.tileLayer(`${BASE}/tiles/night/{z}/{z},{y},{x}.webp`,{tileSiz
 let savedStyle='day';try{savedStyle=localStorage.getItem('gta6-map-style')||'day'}catch(e){}
 const baseLayers={'☀️ Dia':dayLayer,'🌙 Noite':nightLayer};
 (savedStyle==='night'?nightLayer:dayLayer).addTo(map);
+if(savedStyle==='night')document.getElementById('map').classList.add('map-night');
 const overlayLayers={};
 const vectorLayers=L.control.layers(baseLayers,overlayLayers,{position:'topright',collapsed:true});
 vectorLayers.addTo(map);
-map.on('baselayerchange',e=>{try{localStorage.setItem('gta6-map-style',e.layer===nightLayer?'night':'day')}catch(err){}});
+map.on('baselayerchange',e=>{document.getElementById('map').classList.toggle('map-night',e.layer===nightLayer);try{localStorage.setItem('gta6-map-style',e.layer===nightLayer?'night':'day')}catch(err){}});
 const bounds=[[-1024,0],[0,1024]];map.fitBounds(bounds);
 const regionLabels=L.layerGroup().addTo(map),localityLabels=L.layerGroup().addTo(map);
 const regionBoundaries=L.layerGroup();
@@ -200,7 +210,7 @@ localityLabelData=[...grouped.values()].filter(g=>g.count>=3).map(g=>({name:g.na
 districts.forEach(d=>{
 if(!Array.isArray(d.rings))return;
 const rings=d.rings.map(r=>r.map(([x,y])=>[-y,x]));
-L.polygon(rings,{color:'#d9c28c',weight:1.15,opacity:.48,fill:false,dashArray:'5 6',interactive:false}).addTo(regionBoundaries);
+L.polygon(rings,{color:'#ffffff',weight:1,opacity:.34,fill:false,dashArray:'4 6',interactive:false}).addTo(regionBoundaries);
 });
 regionBoundaries.addTo(map);
 refreshPlaceLabels();
@@ -222,8 +232,8 @@ return geo.features.length;
 }catch(error){console.warn('Falha ao carregar camada '+name,error);return 0}
 }
 const detailLoad=Promise.all([
-addVectorLayer('surface.json','Edificações e áreas construídas',feature=>feature.properties?.layer==='building'?{color:'#665746',weight:.55,opacity:.9,fillColor:'#e6d2ad',fillOpacity:.48}:feature.properties?.layer==='urban'?{color:'#9a9a78',weight:.35,opacity:.55,fillColor:'#b7b08b',fillOpacity:.16}:feature.properties?.layer==='park'?{color:'#477b54',weight:.4,opacity:.65,fillColor:'#4f9a68',fillOpacity:.28}:feature.properties?.layer==='sand'?{color:'#c5a86d',weight:.3,opacity:.4,fillColor:'#e3ca91',fillOpacity:.23}: {color:'#8ab7c7',weight:.3,opacity:.4,fillColor:'#8ab7c7',fillOpacity:.12},feature=>['building','urban','park','sand'].includes(feature.properties?.layer)),
-addVectorLayer('roads.json','Ruas e rodovias',feature=>{const k=feature.properties?.kind;return {color:k==='highway'?'#f6c66b':k==='main'?'#fff0c2':k==='street'?'#e0e5e8':'#b9c2c8',weight:k==='highway'?2.5:k==='main'?1.65:k==='street'?.9:.55,opacity:k==='highway'?.95:k==='main'?.85:.68,lineCap:'round',lineJoin:'round'}}),
+addVectorLayer('surface.json','Edificações e áreas construídas',feature=>feature.properties?.layer==='building'?{color:'#7a6a55',weight:.55,opacity:.9,fillColor:'#e8d9b8',fillOpacity:.5}:feature.properties?.layer==='urban'?{color:'#a8a07e',weight:.35,opacity:.55,fillColor:'#c9bd96',fillOpacity:.2}:feature.properties?.layer==='park'?{color:'#3f7d4e',weight:.4,opacity:.7,fillColor:'#57a86b',fillOpacity:.34}:feature.properties?.layer==='sand'?{color:'#cbb078',weight:.3,opacity:.45,fillColor:'#ecd9a4',fillOpacity:.28}: {color:'#8ab7c7',weight:.3,opacity:.4,fillColor:'#8ab7c7',fillOpacity:.12},feature=>['building','urban','park','sand'].includes(feature.properties?.layer)),
+addVectorLayer('roads.json','Ruas e rodovias',feature=>{const k=feature.properties?.kind;return {color:k==='highway'?'#f7b733':k==='main'?'#ffffff':k==='street'?'#eef1f3':'#c8d0d6',weight:k==='highway'?2.6:k==='main'?1.7:k==='street'?.95:.55,opacity:k==='highway'?.97:k==='main'?.92:.75,lineCap:'round',lineJoin:'round'}}),
 addVectorLayer('rails.json','Ferrovias',()=>({color:'#bd9be8',weight:1.2,opacity:.8,dashArray:'5 4'}))
 ]).then(counts=>{vectorStatus.getContainer().textContent='Detalhes carregados: '+counts[0].toLocaleString('pt-BR')+' áreas · '+counts[1].toLocaleString('pt-BR')+' vias · '+counts[2].toLocaleString('pt-BR')+' ferrovias'});
 
