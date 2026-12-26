@@ -114,6 +114,11 @@ aside .item small{color:#b9b4c6}
 .leaflet-tile{outline:1px solid transparent;backface-visibility:hidden}
 .leaflet-container{background:#11424f}
 #map.map-night .leaflet-container,#map.map-night{background:#071824}
+.leaflet-labels-pane{pointer-events:none}
+#map.label-zoom-low .map-region span{font-size:13px}
+#map.label-zoom-mid .map-region span{font-size:16px}
+#map.label-zoom-high .map-region span{font-size:14px;opacity:.92}
+#map.label-zoom-high .map-locality span{font-size:12px}
 .map-region span{color:#ffffff;font-size:15px;letter-spacing:.14em;text-shadow:-1px -1px 3px #0a1418,1px -1px 3px #0a1418,-1px 1px 3px #0a1418,1px 1px 3px #0a1418,0 0 8px rgba(10,20,24,.85)}
 .map-locality span{color:#f7f3e8;text-shadow:-1px -1px 2px #0a1418,1px -1px 2px #0a1418,-1px 1px 2px #0a1418,1px 1px 2px #0a1418,0 0 6px rgba(10,20,24,.8)}
 .cluster-icon{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid rgba(255,255,255,.92);background:linear-gradient(135deg,rgba(243,76,155,.92),rgba(67,213,210,.92));color:#fff;font-weight:800;box-shadow:0 2px 9px #000c;text-shadow:0 1px 2px #0009}
@@ -170,31 +175,53 @@ const vectorLayers=L.control.layers(baseLayers,overlayLayers,{position:'topright
 vectorLayers.addTo(map);
 map.on('baselayerchange',e=>{document.getElementById('map').classList.toggle('map-night',e.layer===nightLayer);try{localStorage.setItem('gta6-map-style',e.layer===nightLayer?'night':'day')}catch(err){}});
 const bounds=[[-1024,0],[0,1024]];map.fitBounds(bounds);
+map.createPane('labels');map.getPane('labels').style.zIndex=650;map.getPane('labels').style.pointerEvents='none';
 const regionLabels=L.layerGroup().addTo(map),localityLabels=L.layerGroup().addTo(map);
 const regionBoundaries=L.layerGroup();
 const regionNameSet=new Set();
 const roadSuffix=/(?:\b(?:st|street|dr|drive|ave|avenue|blvd|boulevard|rd|road|hwy|highway|pkwy|parkway|way|ln|lane|ct|court|trl|trail)\.?$)/i;
 function makePlaceLabel(name,kind){
 const className=kind==='region'?'map-name map-region':'map-name map-locality';
-return L.divIcon({className,html:'<span>'+name.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))+'</span>',iconSize:null});
+return L.divIcon({className,html:'<span>'+name.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))+'</span>',iconSize:[0,0],iconAnchor:[0,0]});
 }
+// Fallback embutido (mesmos nomes/coordenadas de labels.json do Open GTA 6 Map, CC BY 4.0):
+// garante os nomes das regiões mesmo se o fetch falhar ou demorar.
+let regionLabelData=[
+{name:'Vice City',x:503.9,y:489.7},{name:'Vice Beach',x:558.6,y:485.3},
+{name:'Gloriana Key',x:533.3,y:557},{name:'Hamlet',x:421.4,y:610.6},
+{name:'Capri',x:289.3,y:506.8},{name:'Key Lento',x:437,y:700.4},
+{name:'Watson Bay',x:358.9,y:619.5},{name:'Port Gellhorn',x:305.8,y:379.8},
+{name:'Ambrosia',x:415.8,y:380.8},{name:'Waning Sands',x:503.1,y:387.4}
+];
+let localityLabelData=[];
 function refreshPlaceLabels(){
 const z=map.getZoom();
+const mapEl=document.getElementById('map');
+mapEl.classList.toggle('label-zoom-low',z<2.5);
+mapEl.classList.toggle('label-zoom-mid',z>=2.5&&z<4.35);
+mapEl.classList.toggle('label-zoom-high',z>=4.35);
 regionLabels.clearLayers();localityLabels.clearLayers();
-if(z<4.35)regionLabels.eachLayer(()=>{});
-if(z<4.35)regionLabelData.forEach(p=>L.marker([-p.y,p.x],{icon:makePlaceLabel(p.name,'region'),interactive:false,keyboard:false,zIndexOffset:-1000}).addTo(regionLabels));
-if(z>=4.15)localityLabelData.forEach(p=>L.marker([-p.y,p.x],{icon:makePlaceLabel(p.name,'locality'),interactive:false,keyboard:false,zIndexOffset:-900}).addTo(localityLabels));
+regionLabelData.forEach(p=>L.marker([-p.y,p.x],{icon:makePlaceLabel(p.name,'region'),pane:'labels',interactive:false,keyboard:false}).addTo(regionLabels));
+if(z>=3.5)localityLabelData.forEach(p=>L.marker([-p.y,p.x],{icon:makePlaceLabel(p.name,'locality'),pane:'labels',interactive:false,keyboard:false}).addTo(localityLabels));
 }
-let regionLabelData=[],localityLabelData=[];
+regionLabelData.forEach(p=>regionNameSet.add(p.name.toLocaleLowerCase('pt-BR')));
+refreshPlaceLabels();
+map.on('zoomend',refreshPlaceLabels);
+// Cada fonte carrega de forma independente: uma falha não derruba as outras.
 (async()=>{
 try{
-const [lr,pr,dr]=await Promise.all([
-fetch(`${BASE}/data/labels.json`),fetch(`${BASE}/data/places.json`),fetch(`${BASE}/data/districts.json`)
-]);
-if(!lr.ok||!pr.ok||!dr.ok)throw Error('Dados de localidades indisponíveis');
-const [labels,places,districts]=await Promise.all([lr.json(),pr.json(),dr.json()]);
-regionLabelData=labels.filter(p=>p.name&&Number.isFinite(p.x)&&Number.isFinite(p.y));
-regionLabelData.forEach(p=>regionNameSet.add(p.name.toLocaleLowerCase('pt-BR')));
+const lr=await fetch(`${BASE}/data/labels.json`);
+if(lr.ok){const labels=await lr.json();
+const fresh=labels.filter(p=>p.name&&Number.isFinite(p.x)&&Number.isFinite(p.y));
+if(fresh.length){regionLabelData=fresh;regionNameSet.clear();fresh.forEach(p=>regionNameSet.add(p.name.toLocaleLowerCase('pt-BR')));refreshPlaceLabels();}
+}
+}catch(error){console.warn('Rótulos de regiões: usando fallback embutido',error)}
+})();
+(async()=>{
+try{
+const pr=await fetch(`${BASE}/data/places.json`);
+if(!pr.ok)throw Error('HTTP '+pr.status);
+const places=await pr.json();
 const grouped=new Map();
 places.forEach(p=>{
 if(!p.area||!Number.isFinite(Number(p.x))||!Number.isFinite(Number(p.y)))return;
@@ -207,37 +234,62 @@ if(!grouped.has(key))grouped.set(key,{name,x:0,y:0,count:0});
 const g=grouped.get(key);g.x+=Number(p.x);g.y+=Number(p.y);g.count++;
 });
 localityLabelData=[...grouped.values()].filter(g=>g.count>=3).map(g=>({name:g.name,x:g.x/g.count,y:g.y/g.count}));
+refreshPlaceLabels();
+}catch(error){console.warn('Não foi possível carregar localidades',error)}
+})();
+(async()=>{
+try{
+const dr=await fetch(`${BASE}/data/districts.json`);
+if(!dr.ok)throw Error('HTTP '+dr.status);
+const districts=await dr.json();
 districts.forEach(d=>{
 if(!Array.isArray(d.rings))return;
 const rings=d.rings.map(r=>r.map(([x,y])=>[-y,x]));
 L.polygon(rings,{color:'#ffffff',weight:1,opacity:.34,fill:false,dashArray:'4 6',interactive:false}).addTo(regionBoundaries);
 });
 regionBoundaries.addTo(map);
-refreshPlaceLabels();
-map.on('zoomend',refreshPlaceLabels);
-}catch(error){console.warn('Não foi possível carregar nomes de regiões/localidades',error)}
+}catch(error){console.warn('Não foi possível carregar limites de regiões',error)}
 })();
 const vectorStatus=L.control({position:'bottomleft'});
 vectorStatus.onAdd=()=>{const el=L.DomUtil.create('div','leaflet-control-attribution');el.style.cssText='background:#17202acc;color:#f4f5f7;padding:4px 7px;border-radius:4px;font-size:11px;margin-bottom:20px;max-width:70vw';el.textContent='Camadas detalhadas: carregando…';return el};
 vectorStatus.addTo(map);
 const coordsToLatLng=coords=>L.latLng(-coords[1],coords[0]);
-async function addVectorLayer(path,name,style,filter){
+async function fetchJSONWithRetry(url,tries=3){
+let lastError;
+for(let attempt=1;attempt<=tries;attempt++){
 try{
-const response=await fetch(`${BASE}/data/${path}`);if(!response.ok)throw Error('HTTP '+response.status);
-const geo=await response.json();
+const response=await fetch(url,attempt>1?{cache:'reload'}:{});
+if(!response.ok)throw Error('HTTP '+response.status);
+return await response.json();
+}catch(error){lastError=error;if(attempt<tries)await new Promise(r=>setTimeout(r,600*attempt));}
+}
+throw lastError;
+}
+const detailCounts={areas:0,vias:0,ferrovias:0};
+function updateDetailStatus(loading){
+const el=vectorStatus.getContainer();if(!el)return;
+el.textContent='Detalhes carregados: '+detailCounts.areas.toLocaleString('pt-BR')+' áreas · '+detailCounts.vias.toLocaleString('pt-BR')+' vias · '+detailCounts.ferrovias.toLocaleString('pt-BR')+' ferrovias'+(loading?' · carregando…':'');
+}
+async function addVectorLayer(path,name,style,filter,countKey){
+try{
+const geo=await fetchJSONWithRetry(`${BASE}/data/${path}`);
+if(!geo||!Array.isArray(geo.features))throw Error('Formato inesperado');
 const features=filter?{...geo,features:geo.features.filter(filter)}:geo;
 const layer=L.geoJSON(features,{coordsToLatLng,style,onEachFeature:(feature,layer)=>{const kind=feature.properties?.layer||feature.properties?.kind;if(kind)layer.bindTooltip(name+' · '+kind,{sticky:true})}});
 overlayLayers[name]=layer;layer.addTo(map);vectorLayers.addOverlay(layer,name);
-return geo.features.length;
+detailCounts[countKey]=features.features.length;updateDetailStatus(true);
+return features.features.length;
 }catch(error){console.warn('Falha ao carregar camada '+name,error);return 0}
 }
-const detailLoad=Promise.all([
-addVectorLayer('surface.json','Edificações e áreas construídas',feature=>feature.properties?.layer==='building'?{color:'#7a6a55',weight:.55,opacity:.9,fillColor:'#e8d9b8',fillOpacity:.5}:feature.properties?.layer==='urban'?{color:'#a8a07e',weight:.35,opacity:.55,fillColor:'#c9bd96',fillOpacity:.2}:feature.properties?.layer==='park'?{color:'#3f7d4e',weight:.4,opacity:.7,fillColor:'#57a86b',fillOpacity:.34}:feature.properties?.layer==='sand'?{color:'#cbb078',weight:.3,opacity:.45,fillColor:'#ecd9a4',fillOpacity:.28}: {color:'#8ab7c7',weight:.3,opacity:.4,fillColor:'#8ab7c7',fillOpacity:.12},feature=>['building','urban','park','sand'].includes(feature.properties?.layer)),
-addVectorLayer('roads.json','Ruas e rodovias',feature=>{const k=feature.properties?.kind;return {color:k==='highway'?'#f7b733':k==='main'?'#ffffff':k==='street'?'#eef1f3':'#c8d0d6',weight:k==='highway'?2.6:k==='main'?1.7:k==='street'?.95:.55,opacity:k==='highway'?.97:k==='main'?.92:.75,lineCap:'round',lineJoin:'round'}}),
-addVectorLayer('rails.json','Ferrovias',()=>({color:'#bd9be8',weight:1.2,opacity:.8,dashArray:'5 4'}))
-]).then(counts=>{vectorStatus.getContainer().textContent='Detalhes carregados: '+counts[0].toLocaleString('pt-BR')+' áreas · '+counts[1].toLocaleString('pt-BR')+' vias · '+counts[2].toLocaleString('pt-BR')+' ferrovias'});
-
-const markers=(L.markerClusterGroup?L.markerClusterGroup({chunkedLoading:true,maxClusterRadius:55,showCoverageOnHover:false,spiderfyOnMaxZoom:true,iconCreateFunction:c=>{const n=c.getChildCount();const size=n<10?34:n<100?40:n<500?46:52;return L.divIcon({className:'',html:'<div class="cluster-icon" style="width:'+size+'px;height:'+size+'px;font-size:'+(n<100?13:12)+'px">'+n.toLocaleString('pt-BR')+'</div>',iconSize:[size,size],iconAnchor:[size/2,size/2]})}}):L.layerGroup()).addTo(map);
+// Carregamento sequencial (não simultâneo): arquivos grandes disputando banda
+// faziam camadas falharem dependendo do modo inicial/reload.
+const detailLoad=(async()=>{
+await addVectorLayer('surface.json','Edificações e áreas construídas',feature=>feature.properties?.layer==='building'?{color:'#7a6a55',weight:.55,opacity:.9,fillColor:'#e8d9b8',fillOpacity:.5}:feature.properties?.layer==='urban'?{color:'#a8a07e',weight:.35,opacity:.55,fillColor:'#c9bd96',fillOpacity:.2}:feature.properties?.layer==='park'?{color:'#3f7d4e',weight:.4,opacity:.7,fillColor:'#57a86b',fillOpacity:.34}:feature.properties?.layer==='sand'?{color:'#cbb078',weight:.3,opacity:.45,fillColor:'#ecd9a4',fillOpacity:.28}: {color:'#8ab7c7',weight:.3,opacity:.4,fillColor:'#8ab7c7',fillOpacity:.12},feature=>['building','urban','park','sand'].includes(feature.properties?.layer),'areas');
+await addVectorLayer('roads.json','Ruas e rodovias',feature=>{const k=feature.properties?.kind;return {color:k==='highway'?'#f7b733':k==='main'?'#ffffff':k==='street'?'#eef1f3':'#c8d0d6',weight:k==='highway'?2.6:k==='main'?1.7:k==='street'?.95:.55,opacity:k==='highway'?.97:k==='main'?.92:.75,lineCap:'round',lineJoin:'round'}},null,'vias');
+await addVectorLayer('rails.json','Ferrovias',()=>({color:'#bd9be8',weight:1.2,opacity:.8,dashArray:'5 4'}),null,'ferrovias');
+updateDetailStatus(false);
+})();
+const markers=(L.markerClusterGroup?L.markerClusterGroup({chunkedLoading:true,maxClusterRadius:55,disableClusteringAtZoom:4,showCoverageOnHover:false,spiderfyOnMaxZoom:true,iconCreateFunction:c=>{const n=c.getChildCount();const size=n<10?34:n<100?40:n<500?46:52;return L.divIcon({className:'',html:'<div class="cluster-icon" style="width:'+size+'px;height:'+size+'px;font-size:'+(n<100?13:12)+'px">'+n.toLocaleString('pt-BR')+'</div>',iconSize:[size,size],iconAnchor:[size/2,size/2]})}}):L.layerGroup()).addTo(map);
 const markerById=new Map();let points=[];const pointRenderer=L.canvas({padding:0.5});const found=new Set(JSON.parse(localStorage.getItem('gta6-found')||'[]'));
 const cats={armas:'Armas e equipamentos',veiculos:'Veículos raros/de luxo',dinheiro:'Dinheiro e tesouros',segredos:'Segredos e locais especiais',missoes:'Missões e atividades'};
 const statuses={confirmado:'Confirmado',relatado:'Relatado','em-investigacao':'Em investigação'};
@@ -280,8 +332,7 @@ if(filtered.length>limit)out.innerHTML+='<p class="hint">Mostrando os primeiros 
 out.querySelectorAll('select[data-chapter-id]').forEach(el=>el.addEventListener('change',()=>{chapterAvailability[el.dataset.chapterId]=el.value;localStorage.setItem('gta6-chapters',JSON.stringify(chapterAvailability));render()}));
 out.querySelectorAll('select[data-rarity-id]').forEach(el=>el.addEventListener('change',()=>{weaponRarity[el.dataset.rarityId]=el.value;localStorage.setItem('gta6-weapon-rarity',JSON.stringify(weaponRarity));render()}));
 out.querySelectorAll('button[data-id]').forEach(b=>b.addEventListener('click',()=>{found.has(b.dataset.id)?found.delete(b.dataset.id):found.add(b.dataset.id);localStorage.setItem('gta6-found',JSON.stringify([...found]));render()}));
-out.querySelectorAll('button[data-view]').forEach(b=>b.addEventListener('click',()=>{const p=filtered.find(item=>item.id===b.dataset.view);if(!p||!Array.isArray(p.coordinates))return;document.getElementById('map').scrollIntoView({behavior:'smooth',block:'start'});const marker=markerById.get(p.id);setTimeout(()=>{map.invalidateSize({pan:false});const targetZoom=Math.min(Math.max(map.getZoom(),4.5),5);if(marker&&markers.zoomToShowLayer){map.setView(p.coordinates,targetZoom,{animate:true});setTimeout(()=>markers.zoomToShowLayer(marker,()=>marker.openPopup()),650)}else{map.setView(p.coordinates,targetZoom,{animate:true});if(marker)setTimeout(()=>marker.openPopup(),350)}},450)}));
-
+out.querySelectorAll('button[data-view]').forEach(b=>b.addEventListener('click',()=>{const p=filtered.find(item=>item.id===b.dataset.view);if(!p||!Array.isArray(p.coordinates))return;document.getElementById('map').scrollIntoView({behavior:'smooth',block:'start'});const marker=markerById.get(p.id);setTimeout(()=>{map.invalidateSize({pan:false});const targetZoom=4;let opened=false;const open=()=>{if(opened||!marker)return;opened=true;if(markers.zoomToShowLayer&&map.getZoom()<4){markers.zoomToShowLayer(marker,()=>marker.openPopup())}else marker.openPopup()};map.once('moveend',open);map.flyTo(p.coordinates,targetZoom,{duration:0.9});setTimeout(open,1400)},450)}));
 }
 const filterPanel=document.querySelector('.filter-panel');
 if(filterPanel)filterPanel.addEventListener('toggle',()=>{const hint=filterPanel.querySelector('summary span');if(hint)hint.textContent=filterPanel.open?'Toque para fechar':'Toque para abrir'});
