@@ -266,20 +266,39 @@ return await response.json();
 throw lastError;
 }
 const detailCounts={areas:0,vias:0,ferrovias:0};
+const detailFailed={areas:false,vias:false,ferrovias:false};
 function updateDetailStatus(loading){
 const el=vectorStatus.getContainer();if(!el)return;
-el.textContent='Detalhes carregados: '+detailCounts.areas.toLocaleString('pt-BR')+' áreas · '+detailCounts.vias.toLocaleString('pt-BR')+' vias · '+detailCounts.ferrovias.toLocaleString('pt-BR')+' ferrovias'+(loading?' · carregando…':'');
+const fmt=(n,failed)=>failed?'indisponível':n.toLocaleString('pt-BR');
+el.textContent='Detalhes carregados: '+fmt(detailCounts.areas,detailFailed.areas)+' áreas · '+fmt(detailCounts.vias,detailFailed.vias)+' vias · '+fmt(detailCounts.ferrovias,detailFailed.ferrovias)+' ferrovias'+(loading?' · carregando…':'');
+}
+// Os JSON detalhados vivem no repo upstream (Open GTA 6 Map, CC BY 4.0), não
+// neste repo. A leitura cross-origin a partir do GitHub Pages do upstream
+// falhava no navegador (tiles são <img> e não sofrem CORS, por isso o mapa
+// aparecia mas as camadas zeravam). raw.githubusercontent.com serve os mesmos
+// arquivos com CORS liberado; o Pages fica como reserva.
+const DETAIL_SOURCES=[
+path=>`https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/data/${path}`,
+path=>`${BASE}/data/${path}`
+];
+async function fetchDetailJSON(path){
+let lastError;
+for(const makeUrl of DETAIL_SOURCES){
+try{return await fetchJSONWithRetry(makeUrl(path),2)}catch(error){lastError=error}
+}
+throw lastError;
 }
 async function addVectorLayer(path,name,style,filter,countKey){
 try{
-const geo=await fetchJSONWithRetry(`${BASE}/data/${path}`);
+const geo=await fetchDetailJSON(path);
 if(!geo||!Array.isArray(geo.features))throw Error('Formato inesperado');
-const features=filter?{...geo,features:geo.features.filter(filter)}:geo;
+const valid=geo.features.filter(f=>f&&f.geometry&&Array.isArray(f.geometry.coordinates)&&f.geometry.coordinates.length);
+const features={...geo,features:filter?valid.filter(filter):valid};
 const layer=L.geoJSON(features,{coordsToLatLng,style,onEachFeature:(feature,layer)=>{const kind=feature.properties?.layer||feature.properties?.kind;if(kind)layer.bindTooltip(name+' · '+kind,{sticky:true})}});
 overlayLayers[name]=layer;layer.addTo(map);vectorLayers.addOverlay(layer,name);
 detailCounts[countKey]=features.features.length;updateDetailStatus(true);
 return features.features.length;
-}catch(error){console.warn('Falha ao carregar camada '+name,error);return 0}
+}catch(error){console.warn('Falha ao carregar camada '+name,error);detailFailed[countKey]=true;updateDetailStatus(true);return 0}
 }
 // Carregamento sequencial (não simultâneo): arquivos grandes disputando banda
 // faziam camadas falharem dependendo do modo inicial/reload.
