@@ -862,6 +862,38 @@ ptPhrases.push(
 ["pay for any","pagar por quaisquer"],["to handle","para lidar com"],
 ["real flamingos","flamingos de verdade"],["among","entre"]
 );
+// Correções da rodada de 26/12/2026 (verificação ao vivo): títulos quebrados,
+// espanhol residual e busca bilíngue completa (meteorito/meteorite).
+Object.assign(ptExact,{
+'assassin pistol':'Pistola do assassino',
+'legendary shotgun':'Espingarda lendária',
+'legendary custom jewelry':'Joias personalizadas lendárias',
+'gun nut house':'Casa do Gun Nut',
+'gun nut house: sms-01':'Casa do Gun Nut: SMS-01',
+'gun nut house: sm-01':'Casa do Gun Nut: SM-01',
+'safe - gun nut house':'Cofre - Casa do Gun Nut',
+'gun nut sms-01':'Gun Nut SMS-01',
+'detrás de una silla':'Atrás de uma cadeira',
+'cerca del agua sobre la arena':'Perto da água, sobre a areia'
+});
+ptPhrases.push(
+['meteorite fragments','fragmentos de meteorito'],['meteorites','meteoritos'],['meteorite','meteorito'],
+['legendary sniper rifle','rifle de precisão lendário'],['legendary shotgun','espingarda lendária'],['legendary','lendário'],
+['assassin pistol','pistola do assassino'],['assassination','assassinato'],
+['gun nut house','Casa do GunNut'],
+['a member reports','um membro relata'],['member reports','membro relata'],['reports','relata'],
+['reward:','recompensa:'],['max ammunition','munição máxima'],['ammunition','munição'],
+['behind the water tower','atrás da caixa d\'água'],['water tower','caixa d\'água'],
+['in the back room','na sala dos fundos'],['back room','sala dos fundos'],
+['the code is','o código é'],['the code','o código'],
+['follow the','siga a'],['underwater diving route','rota de mergulho subaquático'],['cave entrance','entrada da caverna'],['cave','caverna'],
+['exactly in the middle','exatamente no meio'],['metallic structure','estrutura metálica'],
+['small pond','lagoa pequena'],['pond','lagoa'],['yellow buoy','boia amarela'],['buoy','boia'],
+['there is a safe inside','há um cofre dentro'],['safe inside','cofre dentro'],
+['hanging from','pendurado em'],['wooden figure','figura de madeira'],['bizarre','bizarra'],
+['laying in the corner','deitado no canto'],['in the corner','no canto'],
+['tries to steal','tenta roubar'],['runs off','foge'],['when you reach him','quando você chega perto dele']
+);
 const ptRules=(()=>{const seen=new Set(),out=[];
 [...ptPhrases].sort((a,b)=>b[0].length-a[0].length).forEach(([en,pt])=>{
 const key=en.toLowerCase();if(seen.has(key))return;seen.add(key);
