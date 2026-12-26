@@ -207,24 +207,41 @@ if(z>=3.5)localityLabelData.forEach(p=>L.marker([-p.y,p.x],{icon:makePlaceLabel(
 regionLabelData.forEach(p=>regionNameSet.add(p.name.toLocaleLowerCase('pt-BR')));
 refreshPlaceLabels();
 map.on('zoomend',refreshPlaceLabels);
+// Mesma correção comprovada nas camadas detalhadas (surface/roads/rails):
+// o fetch cross-origin a partir do GitHub Pages do upstream falhava no
+// navegador, então buscamos primeiro do raw.githubusercontent.com (CORS
+// liberado, mesmos arquivos do repo Open GTA 6 Map, CC BY 4.0), com o
+// Pages como reserva, retry e validação do formato antes de usar.
+async function fetchUpstreamJSON(path){
+const urls=[`https://raw.githubusercontent.com/fbritoferreira/gta6/main/public/${path}`,`${BASE}/${path}`];
+let lastError;
+for(const url of urls){
+for(let attempt=1;attempt<=2;attempt++){
+try{
+const response=await fetch(url,attempt>1?{cache:'reload'}:{});
+if(!response.ok)throw Error('HTTP '+response.status);
+return await response.json();
+}catch(error){lastError=error;if(attempt<2)await new Promise(r=>setTimeout(r,600));}
+}
+}
+throw lastError;
+}
 // Cada fonte carrega de forma independente: uma falha não derruba as outras.
 (async()=>{
 try{
-const lr=await fetch(`${BASE}/data/labels.json`);
-if(lr.ok){const labels=await lr.json();
-const fresh=labels.filter(p=>p.name&&Number.isFinite(p.x)&&Number.isFinite(p.y));
+const labels=await fetchUpstreamJSON('data/labels.json');
+if(!Array.isArray(labels))throw Error('Formato inesperado');
+const fresh=labels.filter(p=>p&&typeof p.name==='string'&&p.name&&Number.isFinite(p.x)&&Number.isFinite(p.y));
 if(fresh.length){regionLabelData=fresh;regionNameSet.clear();fresh.forEach(p=>regionNameSet.add(p.name.toLocaleLowerCase('pt-BR')));refreshPlaceLabels();}
-}
 }catch(error){console.warn('Rótulos de regiões: usando fallback embutido',error)}
 })();
 (async()=>{
 try{
-const pr=await fetch(`${BASE}/data/places.json`);
-if(!pr.ok)throw Error('HTTP '+pr.status);
-const places=await pr.json();
+const places=await fetchUpstreamJSON('data/places.json');
+if(!Array.isArray(places))throw Error('Formato inesperado');
 const grouped=new Map();
 places.forEach(p=>{
-if(!p.area||!Number.isFinite(Number(p.x))||!Number.isFinite(Number(p.y)))return;
+if(!p||typeof p.area!=='string'||!p.area||!Number.isFinite(Number(p.x))||!Number.isFinite(Number(p.y)))return;
 const parts=p.area.split(',').map(s=>s.trim()).filter(Boolean);
 let name=parts[0]||'';
 if(roadSuffix.test(name)&&parts.length>1)name=parts[1];
@@ -239,15 +256,17 @@ refreshPlaceLabels();
 })();
 (async()=>{
 try{
-const dr=await fetch(`${BASE}/data/districts.json`);
-if(!dr.ok)throw Error('HTTP '+dr.status);
-const districts=await dr.json();
+const districts=await fetchUpstreamJSON('data/districts.json');
+if(!Array.isArray(districts))throw Error('Formato inesperado');
 districts.forEach(d=>{
-if(!Array.isArray(d.rings))return;
-const rings=d.rings.map(r=>r.map(([x,y])=>[-y,x]));
-L.polygon(rings,{color:'#ffffff',weight:1,opacity:.34,fill:false,dashArray:'4 6',interactive:false}).addTo(regionBoundaries);
+if(!d||!Array.isArray(d.rings))return;
+const rings=d.rings.map(r=>Array.isArray(r)?r.filter(pt=>Array.isArray(pt)&&Number.isFinite(Number(pt[0]))&&Number.isFinite(Number(pt[1]))).map(([x,y])=>[-Number(y),Number(x)]):[]).filter(r=>r.length>=3);
+if(!rings.length)return;
+L.polygon(rings,{color:'#ffffff',weight:1.2,opacity:.45,fill:false,dashArray:'4 6',interactive:false}).addTo(regionBoundaries);
 });
-regionBoundaries.addTo(map);
+// Limites só ao aproximar: não poluem a vista inicial de Leonida inteira.
+const refreshDistrictVisibility=()=>{if(map.getZoom()>=2){if(!map.hasLayer(regionBoundaries))regionBoundaries.addTo(map)}else if(map.hasLayer(regionBoundaries))map.removeLayer(regionBoundaries)};
+refreshDistrictVisibility();map.on('zoomend',refreshDistrictVisibility);
 }catch(error){console.warn('Não foi possível carregar limites de regiões',error)}
 })();
 const vectorStatus=L.control({position:'bottomleft'});
@@ -361,7 +380,7 @@ try{
 const source='./data/locations.json';
 const r=await fetch(source);if(!r.ok)throw Error('HTTP '+r.status);
 const data=await r.json();
-try{const pr=await fetch(`${BASE}/icons/pins/index.json`);if(pr.ok)knownPins=new Set(await pr.json())}catch(e){}
+try{const pins=await fetchUpstreamJSON('icons/pins/index.json');if(Array.isArray(pins))knownPins=new Set(pins.filter(p=>typeof p==='string'&&p))}catch(e){console.warn('Índice de pins indisponível; usando ícones de categoria',e)}
 const categories={weapon:'armas',vehicle:'veiculos',bank:'dinheiro',smash:'dinheiro',store:'dinheiro',safe:'dinheiro',towatm:'dinheiro',payday:'dinheiro',treasure:'dinheiro',card:'segredos',package:'segredos',bottle:'segredos',meteorite:'segredos',bookswap:'segredos',mural:'segredos',streetart:'segredos',waink:'segredos',magazine:'segredos',flamingo:'segredos',underwater:'segredos',kenton:'segredos',playlist:'segredos',gang:'missoes',race:'missoes',arcade:'missoes',stunt:'missoes',basejump:'missoes',hoop:'missoes',drone:'missoes',fishing:'missoes',knife:'missoes',bridge:'missoes',hunting:'missoes',event:'missoes',meditation:'missoes',range:'missoes',bret:'missoes',fence:'dinheiro'};
 points=(Array.isArray(data)?data:[]).filter(p=>categories[p.kind]).map(p=>({id:p.id,name:translateDescription(p.name),type:p.type,description:p.description||'',screenshot:p.screenshot||null,category:categories[p.kind],kind:p.kind,status:'relatado',coordinates:[-Number(p.y),Number(p.x)],area:p.area,region:p.region,source:'Open GTA 6 Map'}));
 const regionSelect=document.getElementById('regionFilter');const regions=[...new Set(points.map(p=>p.region||String(p.area||'').split(',').pop().trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));regions.forEach(name=>{const o=document.createElement('option');o.value=name;o.textContent=name;regionSelect.appendChild(o)});
